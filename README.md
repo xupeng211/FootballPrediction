@@ -260,6 +260,11 @@ this section rather than maintaining duplicate command lists.
 受信部署根内绑定两段账本、账户开账和独立检查点的 v3 单次授权。实际启用依赖单一
 部署根、账户独占、当期原件和单笔 Gate 3 决定。
 
+**Stage D 已保存响应补录。** `node scripts/ops/stage_d_capture_backfill.js --help` 展示单批
+补录入口。使用 `plan` 只读核对已有原件、回执及目标交易链。使用 `apply` 须另行批准，并提供
+与计划摘要绑定的私有授权文件。正式发布结果可由新进程运行 `plan` 回读。
+输入及验收要求见 [Stage D 合同](docs/data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md)。
+
 The **FotMob frozen replay packaging** bridge is a specialized internal offline
 surface: `npm run fotmob:frozen:replay-package -- --freeze=<path>
 --asset-manifest=<path> --input=<path> --output-root=<path>`. It validates
