@@ -327,6 +327,16 @@ Documentation Impact 确认新入口、领域合同、能力、里程碑和当�
 登记该映射的 `FP_STAGE_D_CAPTURE_BACKFILL_GATE` 为独立 CRITICAL 治理工单，范围限于
 其自身合同与四个治理文件。补录业务工单及实际写入分别验收和批准。
 
+Stage D 同账期接续使用独立的 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRITICAL
+业务工单。范围为 `source-code`，须新增同名工单合同，原位更新 `stageDOperations.js`、
+`stageDForwardAccounting.js`、受控初始化及后续记账两份单测、Stage D 领域合同、
+能力索引、活动里程碑和项目状态。门禁仅按经验证的工单 ID 或变更中的同名范围文件
+识别该工单，要求恰好九条普通文件路径及同工单 PR 引用。准确 Git 修订内的四份
+权威文档须原位更新可见正文，Documentation Impact 声明合同、能力、里程碑、
+当前阻断及这四份文档的影响。登记规则的独立治理工单
+`FP_STAGE_D_SAME_PERIOD_CONTINUATION_GATE` 限自身合同与四条治理文件路径，
+实际续跑仍须另行验收和批准。
+
 FotMob 单条终场赛果仅映射 `FP_FOTMOB_FINAL_RESULT_ASOF_OFFLINE` 的
 CRITICAL 业务任务及机器规则列明的精确十一条路径。现有 scope 绑定负责核对任务和
 分类，路径集合由门禁固定。业务候选须在准确提交中原位更新 GD-A02 事实合同、模型时点
@@ -335,7 +345,7 @@ CRITICAL 业务任务及机器规则列明的精确十一条路径。现有 scop
 和只有标题或空白的替代。正文的业务正确性由独立审核核对。
 `make agent-preflight` 和 Production Gate 的 PR 入口使用同一宿主 Python 解析器，
 版本及 wheel 哈希由 `scripts/devops/fotmob_markdown_requirements.txt` 锁定。
-获批的 FotMob、Stage D 后续记账、历史消费凭证兼容、单次试采赔率投影及已保存响应补录
+获批的 FotMob、Stage D 后续记账、历史消费凭证兼容、单次试采赔率投影、已保存响应补录及同账期接续
 映射进入 Git 正文比较时才用宿主
 `python3 -m pip` 安装到当前检出目录的
 `.venv/fotmob-markdown/`。离线环境可通过 `FP_FOTMOB_MARKDOWN_WHEELHOUSE`
