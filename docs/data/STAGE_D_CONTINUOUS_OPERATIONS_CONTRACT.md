@@ -508,6 +508,38 @@ v4 的 `forward_accounting` 保留原开账原件及其摘要，并改为绑定�
 第二笔仍走既有传输边界、RAW 优先、严格额度对账、回执落盘、去重与交易发布。已保存响应
 补录无需请求供应商，本节也不授予新的 Gate 3 或生产执行权限。
 
+### 下一相邻账期的一笔 v5 授权
+
+既有受控入口接受 `footballprediction-stage-d-controlled-initialization-authorization/v5`。
+它只在同一部署、账户、后续账本和 epoch 上允许下一相邻 UTC 账期的一笔新请求。原两笔
+终态、开账、两枚哨兵、消费凭证及旧账扣费 `UNKNOWN` 都原样保留。当前 v2/v3/v4 的
+消费和失效语义仍适用。
+
+v5 的 `forward_accounting` 沿用历史开账和两段账本身份，绑定两笔终态后的独立检查点及最新
+消费清单。`next_period` 绑定原 v4 授权文件和摘要
+`previous_authorization_file`、`previous_authorization_sha256`，原配置文件
+`previous_quota_file`（摘要来自 v4 授权），原第二笔哨兵、消费凭证和正式回执的三个
+摘要 `previous_fence_sha256`、`previous_consumption_sha256`、`previous_receipt_sha256`，
+以及新期账户证据文件和摘要 `account_file`、`account_sha256`。这些文件使用同一可信根下的
+简单 JSON 文件名。当前预算配置的字节摘要由 v5 顶层授权绑定，仍由既有入口接收文件路径。
+
+预检前筛除旧代，部署互斥和双账本锁内重验账本、最近终态锚点与两个检查点，核对 v4
+授权、原始消费记录与两笔回执、RAW 及当前正式交易链。旧期完整前缀须有且只有两笔已
+发布和对账的终态，当前交易父状态由新授权单独固定。旧月额度只用于证明旧月。Owner
+依据同一账户的当期证据授权，账户证据使用
+`footballprediction-stage-d-next-period-account/v1`，包含
+`reset_rule=MONTHLY_FIRST_DAY_00_UTC`、`previous_period_id` 与既有账户记录格式的
+`account`，明确供应商新月边界和已用、剩余。新证据必须在新窗口内观察，且早于或等于
+新授权签发时间。授权最晚在观察后 24 小时或新账期边界到期，取较早者。更换月份本身不会
+清零。额度仍为总额 500、自动上限 450、保留 50、单笔 1。新账期没有已发送请求时，首笔
+回执以新期证据为起点增加 1、减少 1。跨期回执或额度不符仍保留已消费、RAW 和诊断。
+
+消费前独占写入 `.stage-d-forward-next-period-spent.json`，保留原两个哨兵。锁内重验后
+才进入既有单次传输、RAW、回执和事务发布路径。标记已有、未知或损坏，历史回滚、同次
+重放及更换请求标识都不能取得第二次新期机会。异机恢复继续保留同一完整后续账本、账期
+新旧材料和独立锚点，改变物理目录身份的恢复副本须重新单独验收。部署和真实下一笔必须
+各经批准，定时采集未开放。
+
 ## Capture, publication, duplicate and temporal policy
 
 Stage D 请求的市场为 `h2h`。同一博彩公司在响应里同时返回 `h2h` 和

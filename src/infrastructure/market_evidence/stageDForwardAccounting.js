@@ -218,18 +218,7 @@ function validateSamePeriodContinuation({ evidence, prior, forward, config, auth
     requireFact(![...prior.requests, request].some(row => row.run_id === authorization.run_id ||
         row.request_id === authorization.request_id), '续跑不能重用旧运行或请求标识');
     const quota = first.quota_receipt;
-    requireFact(receipt.provider === stage.PROVIDER && receipt.acquisition_mode === 'LIVE_CAPTURE' &&
-        receipt.http_status >= 200 && receipt.http_status < 300 &&
-        receipt.sanitized_request_parameters.markets === 'h2h' && receipt.sanitized_request_parameters.regions === 'uk' &&
-        receipt.sanitized_request_parameters.oddsFormat === 'decimal' &&
-        request.receipt_evidence_reference === `receipts/${receipt.capture_id}.json` &&
-        utc(receipt.response_received_at) === utc(request.response_received_at) &&
-        stableStringify(receipt.provider_quota) === stableStringify(quota.raw_headers),
-    '首笔正式回执与账本终态不符');
-    verifyForwardResponseTime({
-        transmittedAt: request.transmitted_at, requestStartedAt: receipt.request_started_at,
-        responseAt: receipt.response_received_at, checkedAt: now, config, expiresAt: opening.expires_at,
-    });
+    verifyCaptureReceipt(request, receipt, quota, config, now, opening.expires_at);
     verifyAccount(observedAccount, opening, config);
     const observedAt = utc(observedAccount.observed_at);
     requireFact(observedAt >= utc(request.response_received_at) && observedAt <= utc(authorization.issued_at) &&
@@ -240,6 +229,84 @@ function validateSamePeriodContinuation({ evidence, prior, forward, config, auth
     requireFact(observedAccount.used + 1 <= config.automated_spend_limit &&
         observedAccount.remaining - 1 >= config.reserved_safety_buffer, '续跑预留超过当期预算');
     return { reported_used: observedAccount.used, reported_remaining: observedAccount.remaining };
+}
+
+function verifyCaptureReceipt(request, receipt, quota, config, now, expiresAt) {
+    requireFact(receipt.provider === stage.PROVIDER && receipt.acquisition_mode === 'LIVE_CAPTURE' &&
+        receipt.http_status >= 200 && receipt.http_status < 300 &&
+        receipt.sanitized_request_parameters.markets === 'h2h' && receipt.sanitized_request_parameters.regions === 'uk' &&
+        receipt.sanitized_request_parameters.oddsFormat === 'decimal' &&
+        request.receipt_evidence_reference === `receipts/${receipt.capture_id}.json` &&
+        utc(receipt.response_received_at) === utc(request.response_received_at) &&
+        stableStringify(receipt.provider_quota) === stableStringify(quota.raw_headers),
+    '正式采集回执与账本终态不符');
+    verifyForwardResponseTime({
+        transmittedAt: request.transmitted_at, requestStartedAt: receipt.request_started_at,
+        responseAt: receipt.response_received_at, checkedAt: now, config, expiresAt,
+    });
+}
+
+function utcMonth(period) {
+    requireFact(/^\d{4}-(0[1-9]|1[0-2])$/.test(period), '账期不是有效 UTC 月');
+    const start = `${period}-01T00:00:00Z`;
+    const end = new Date(start);
+    end.setUTCMonth(end.getUTCMonth() + 1);
+    return { start: utc(start), end: Number(end) };
+}
+
+function validateNextPeriodAccount({ evidence, previousConfig, config, opening, authorization }) {
+    exact(evidence, ['schema_version', 'reset_rule', 'previous_period_id', 'account']);
+    const previous = utcMonth(previousConfig.billing_period_id);
+    const current = utcMonth(config.billing_period_id);
+    requireFact(evidence.schema_version === 'footballprediction-stage-d-next-period-account/v1' &&
+        evidence.reset_rule === 'MONTHLY_FIRST_DAY_00_UTC' &&
+        evidence.previous_period_id === previousConfig.billing_period_id &&
+        previous.end === current.start && utc(previousConfig.period_start_at) >= previous.start &&
+        utc(previousConfig.period_end_at) === previous.end &&
+        utc(config.period_start_at) === current.start && utc(config.period_end_at) === current.end,
+    '续跑只接受相邻且不重叠的已核实 UTC 账期');
+    const { account } = evidence;
+    verifyAccount(account, opening, config);
+    const observedAt = utc(account.observed_at);
+    requireFact(observedAt >= current.start && observedAt <= utc(authorization.issued_at) &&
+        utc(authorization.expires_at) <= Math.min(observedAt + DAY_MS, current.end),
+    '新账期账户观测或授权超出窗口');
+    requireFact(account.used + 1 <= config.automated_spend_limit &&
+        account.remaining - 1 >= config.reserved_safety_buffer, '新账期预留超过自动预算');
+    return { reported_used: account.used, reported_remaining: account.remaining };
+}
+
+function validateClosedPeriod({ evidence, prior, forward, config, authorization, previous, firstReceipt, lastReceipt, now }) {
+    const binding = authorization.forward_accounting;
+    const old = previous.authorization;
+    validateForwardAccountingEvidence({
+        evidence, prior, forward, config, now, openingSha256: binding.opening_sha256,
+        quotaConfigSha256: old.quota_config_sha256,
+    });
+    const entries = forward.entries;
+    requireFact(entries.length === 6 && forward.requests.length === 2 &&
+        entries.every((entry, index) => utc(entry.recorded_at) < utc(config.period_end_at) &&
+            utc(entry.recorded_at) <= utc(now) && utc(entry.recorded_at) >= utc(entries[index - 1]?.recorded_at ?? forward.epoch.started_at)),
+    '关闭账期必须保留两笔且仅两笔完整终态');
+    const first = entries[2].request;
+    const last = entries[5].request;
+    requireFact(first.request_id === evidence.opening.request_id && last.request_id === old.request_id &&
+        last.run_id === old.run_id && last.terminal_state === 'RESPONSE_RECEIVED' &&
+        last.transmitted_at !== null && last.provider_quota !== null &&
+        utc(entries[3].recorded_at) >= utc(first.response_received_at), '旧账期两笔终态与冻结授权不符');
+    requireFact(![...prior.requests, ...forward.requests].some(row =>
+        row.request_id === authorization.request_id || row.run_id === authorization.run_id), '新账期不能重用旧运行或请求标识');
+    const baseline = validateSamePeriodContinuation({
+        evidence: { ...evidence, checkpoint: previous.checkpoint }, prior,
+        forward: { ...forward, requests: [first], entries: entries.slice(0, 3), last_entry_hash: entries[2].entry_hash },
+        config, authorization: old, observedAccount: previous.account, receipt: firstReceipt, now,
+    });
+    const lastQuota = stage.reconcileProviderQuotaHeaders({
+        headers: last.provider_quota.raw_headers, quotaConfig: config, expectedRequestCostCredits: 1,
+        localConsumedAfterRequest: baseline.reported_used + 1, previousProviderQuota: baseline,
+    });
+    verifyCaptureReceipt(last, lastReceipt, lastQuota, config, now, old.expires_at);
+    requireFact(utc(last.transmitted_at) >= utc(old.issued_at), '旧账期末笔早于获批传输窗口');
 }
 
 function inspectForwardAccounting(input) {
@@ -280,5 +347,7 @@ module.exports = {
     readForwardAccountingEvidence,
     validateForwardAccountingEvidence,
     validateSamePeriodContinuation,
+    validateClosedPeriod,
+    validateNextPeriodAccount,
     verifyForwardResponseTime,
 };

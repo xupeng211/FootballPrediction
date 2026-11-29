@@ -162,9 +162,10 @@ low。collector 正式开放继续取决于业务验收和 Gate 3。治理工具
 
 后续记账复用同一账本格式及单次受控入口。v3 授权在隔离环境验证两段账本绑定、已核验期初用量与回执
 对账、RAW 留存和交易发布。首次单次试采已验证真实响应留存和额度对账。已保存响应的正式
-补录经独立回读从 903 增至 1,209 条赔率，5 场入库、14 场隔离。同账期第二笔候选复用同一
-受控入口和后续账本，依赖首笔终态回执、独立检查点、当期账户余额和当前父交易。跨账期
-续接和持续采集待后续验收。见 [Stage D 合同](data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md)。
+补录经独立回读从 903 增至 1,209 条赔率，5 场入库、14 场隔离。同账期第二笔随后完成真实
+采集、对账及正式入库。两次采集后的正式库为 1,389 条赔率，后续账本有两次消费、6 条
+事件，最新快照通过独立异机恢复。下一相邻账期单笔接续仍为离线候选，待部署及真实验证。
+定时采集未开启。见 [Stage D 合同](data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md)。
 
 Stage D's controlled adapter prospectively persists separate immutable,
 bounded/redacted diagnostics for non-2xx responses

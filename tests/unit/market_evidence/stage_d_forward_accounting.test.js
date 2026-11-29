@@ -12,7 +12,7 @@ const { buildBackupFixture } = require('../../helpers/backup_authority_fixture')
 const stage = require('../../../src/infrastructure/market_evidence/stageDOperations');
 const backup = require('../../../src/infrastructure/market_evidence/backup');
 const { executeRestore } = require('../../../src/infrastructure/market_evidence/backup/restoreExecutor');
-const { inspectForwardAccounting, readForwardAccountingEvidence, validateSamePeriodContinuation } = require('../../../src/infrastructure/market_evidence/stageDForwardAccounting');
+const { inspectForwardAccounting, readForwardAccountingEvidence, validateSamePeriodContinuation, validateNextPeriodAccount } = require('../../../src/infrastructure/market_evidence/stageDForwardAccounting');
 const cli = path.resolve(__dirname, '../../../scripts/ops/stage_d_cycle.js');
 
 function write(root, name, value) {
@@ -399,4 +399,33 @@ test('same-period continuation uses an independent terminal checkpoint and post-
             ...params.authorization, expires_at: new Date(Date.parse(config.period_end_at) + 1).toISOString(),
         },
     }), /当期证据窗口/);
+});
+
+
+test('next period requires verified adjacent UTC window, same account and fresh evidence within 450/50', () => {
+    const previousConfig = { billing_period_id: '2026-12', period_start_at: '2026-12-01T00:00:00Z', period_end_at: '2027-01-01T00:00:00Z' };
+    const config = {
+        ...require('../../../config/stage_d_quota_budget.json'),
+        billing_period_id: '2027-01', period_start_at: '2027-01-01T00:00:00Z', period_end_at: '2027-02-01T00:00:00Z',
+    };
+    const opening = { account_identity_sha256: 'e'.repeat(64) };
+    const account = {
+        provider: stage.PROVIDER, account_identity_sha256: opening.account_identity_sha256,
+        period_id: config.billing_period_id, period_start_at: config.period_start_at, period_end_at: config.period_end_at,
+        observed_at: '2027-01-01T00:10:00Z', used: 449, remaining: 51,
+    };
+    const evidence = {
+        schema_version: 'footballprediction-stage-d-next-period-account/v1',
+        reset_rule: 'MONTHLY_FIRST_DAY_00_UTC', previous_period_id: previousConfig.billing_period_id, account,
+    };
+    const data = { evidence, previousConfig, config, opening,
+        authorization: { issued_at: '2027-01-01T00:11:00Z', expires_at: '2027-01-01T00:12:00Z' } };
+    assert.deepEqual(validateNextPeriodAccount(data), { reported_used: 449, reported_remaining: 51 });
+    for (const invalid of [
+        { previousConfig: { ...previousConfig, period_end_at: '2027-01-01T00:00:01Z' } },
+        { evidence: { ...evidence, reset_rule: 'CALENDAR_GUESS' } },
+        { evidence: { ...evidence, account: { ...account, used: 450, remaining: 50 } } },
+        { evidence: { ...evidence, account: { ...account, observed_at: '2027-01-01T00:11:01Z' } } },
+        { authorization: { ...data.authorization, expires_at: '2027-01-02T00:10:01Z' } },
+    ]) assert.throws(() => validateNextPeriodAccount({ ...data, ...invalid }), { code: 'FORWARD_ACCOUNTING_BLOCKED' });
 });

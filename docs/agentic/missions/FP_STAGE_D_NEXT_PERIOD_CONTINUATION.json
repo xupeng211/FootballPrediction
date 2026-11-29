@@ -1,0 +1,29 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_NEXT_PERIOD_CONTINUATION",
+  "task_type": "source-code",
+  "workflow_class": "CRITICAL",
+  "authorized_paths": [
+    "docs/ACTIVE_MILESTONE.md",
+    "docs/CAPABILITY_INDEX.md",
+    "docs/PROJECT_STATUS.md",
+    "docs/agentic/missions/FP_STAGE_D_NEXT_PERIOD_CONTINUATION.json",
+    "docs/data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md",
+    "src/infrastructure/market_evidence/stageDForwardAccounting.js",
+    "src/infrastructure/market_evidence/stageDOperations.js",
+    "tests/unit/market_evidence/stage_d_controlled_initialization.test.js",
+    "tests/unit/market_evidence/stage_d_forward_accounting.test.js"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": ["AGENTS.md", "docs/AGENT_WORKFLOW.md", "Makefile"],
+  "excluded_prefixes": [".github/", "config/", "data/", "database/", "deploy/", "scripts/"],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "仅允许同一部署、账户、后续账本和 epoch 的下一相邻 UTC 账期的一笔新单次授权。",
+    "保留两笔已发布终态、原锁与哨兵、旧账历史及历史 UNKNOWN，只有经核实的新期余额进入 500/450/50/1 预算。",
+    "沿用既有受控入口、单次发送和证据优先，不提供按日历推定清零、调度、开放多次续跑或自动重试。"
+  ],
+  "forbidden_side_effects": [
+    "断网隔离验证，仅用仓库认可的测试夹具。禁止真实供应商、凭据、生产读写、生产证据签发、远端写入、调度和正式付费审核。"
+  ]
+}

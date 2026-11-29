@@ -1618,3 +1618,150 @@ test('v4 binds the verified parent after separate retained-capture publication',
     assert.equal(components.transport.call_count, 1);
     assert.notEqual(result.publication.fresh_authority_snapshot.head_transaction_id, ctx.authoritySnapshot.head_transaction_id);
 });
+
+const NEXT_NOW = '2026-12-01T00:01:00Z';
+const NEXT_FENCE = '.stage-d-forward-next-period-spent.json';
+
+async function prepareNextPeriod(t, { used = 4, period = '2026-12', accountOverrides = {}, secondPublished = true } = {}) {
+    const { ctx: previous, responseOverrides } = await prepareContinuation(t);
+    const secondRaw = JSON.parse(responseOverrides.raw_text);
+    secondRaw[0].bookmakers[0].markets[0].outcomes[0].price += 0.05;
+    const second = continuationComponents(previous, { responseOverrides: { raw_text: JSON.stringify(secondRaw) } });
+    if (secondPublished) second.transactionPublisher = createStageDTransactionPublisher({
+        storeRoot: previous.authorityRoot, allocationArtifactPath: previous.allocationArtifactPath,
+    });
+    await runContinuation(previous, second);
+
+    const ctx = {
+        ...previous, nextOpeningUsed: used,
+        authoritySnapshot: openMarketEvidenceAuthoritySnapshot({ storeRoot: previous.authorityRoot, allocationArtifactPath: previous.allocationArtifactPath }),
+        authorizationPath: path.join(previous.trustRoot, 'next-period-authorization.json'),
+        quotaConfigPath: path.join(previous.root, 'next-period-quota.json'),
+    };
+    const oldBinding = previous.authorization.forward_accounting;
+    const request = readRequestLedger({ ledgerRoot: ctx.ledgerRoot }).requests.find(row => row.request_id === previous.authorization.request_id);
+    const start = `${period}-01T00:00:00Z`;
+    const end = new Date(start);
+    end.setUTCMonth(end.getUTCMonth() + 1);
+    const endAt = end.toISOString().replace('.000Z', 'Z');
+    const now = `${period}-01T00:01:00Z`;
+    const quotaConfig = { ...ctx.quotaConfig, billing_period_id: period, period_start_at: start, period_end_at: endAt };
+    ctx.quotaConfigSha256 = writeBoundJson(ctx.quotaConfigPath, quotaConfig);
+    const writeTrust = (name, value) => writeBoundJson(path.join(ctx.trustRoot, name), value);
+    const sha = filename => sha256Text(fs.readFileSync(filename));
+    const previousQuotaFile = 'frozen-previous-quota.json';
+    fs.copyFileSync(previous.quotaConfigPath, path.join(ctx.trustRoot, previousQuotaFile), fs.constants.COPYFILE_EXCL);
+    const checkpointFile = 'closed-period-checkpoint.json';
+    const checkpointSha = writeTrust(checkpointFile, { opening_sha256: oldBinding.opening_sha256, ledger: ledgerBinding(ctx.ledgerRoot) });
+    const accountFile = 'next-period-account.json';
+    const accountSha = writeTrust(accountFile, {
+        schema_version: 'footballprediction-stage-d-next-period-account/v1',
+        reset_rule: 'MONTHLY_FIRST_DAY_00_UTC', previous_period_id: '2026-11',
+        account: {
+            provider: 'the-odds-api', account_identity_sha256: FORWARD_ACCOUNT,
+            period_id: period, period_start_at: start, period_end_at: endAt,
+            observed_at: now, used, remaining: 500 - used, ...accountOverrides,
+        },
+    });
+    const inventory = consumptionMarkers(ctx).sort().map(filename => ({ filename, sha256: sha(path.join(ctx.trustRoot, filename)) }));
+    const previousMarker = inventory.find(row => row.filename.endsWith('sda_continuation.json'));
+    ctx.authorization = makeAuthorization(ctx, {
+        schema_version: 'footballprediction-stage-d-controlled-initialization-authorization/v5',
+        authorization_id: 'sda_next_period', accounting_epoch_id: FORWARD_EPOCH,
+        issued_at: now, expires_at: `${period}-01T00:02:00Z`,
+        run_id: 'next-period-run', request_id: 'next-period-request',
+        forward_accounting: {
+            ...oldBinding, checkpoint_file: checkpointFile, checkpoint_sha256: checkpointSha,
+            consumption_inventory_sha256: sha256Text(stableStringify(inventory)),
+        },
+        next_period: {
+            previous_authorization_file: path.basename(previous.authorizationPath),
+            previous_authorization_sha256: sha(previous.authorizationPath), previous_quota_file: previousQuotaFile,
+            previous_fence_sha256: sha(path.join(ctx.trustRoot, CONTINUATION_FENCE)),
+            previous_consumption_sha256: previousMarker.sha256,
+            previous_receipt_sha256: sha(path.join(ctx.evidenceRoot, request.receipt_evidence_reference)),
+            account_file: accountFile, account_sha256: accountSha,
+        },
+    });
+    return { ctx, previous, now, secondRaw };
+}
+
+function nextComponents(ctx, options = {}) {
+    return forwardComponents({ ...ctx, used: ctx.nextOpeningUsed }, {
+        ...options,
+        responseOverrides: { response_received_at: NEXT_NOW, ...options.responseOverrides },
+    });
+}
+
+test('v5 appends one request in the next period from the new account baseline and preserves both prior requests', async t => {
+    const { ctx, previous, secondRaw } = await prepareNextPeriod(t);
+    const before = readRequestLedger({ ledgerRoot: ctx.ledgerRoot });
+    const originals = [FORWARD_FENCE, CONTINUATION_FENCE].map(name => fs.readFileSync(path.join(ctx.trustRoot, name)));
+    secondRaw[0].bookmakers[0].markets[0].outcomes[0].price += 0.05;
+    const components = nextComponents(ctx, { responseOverrides: { raw_text: JSON.stringify(secondRaw) } });
+    components.transactionPublisher = createStageDTransactionPublisher({
+        storeRoot: ctx.authorityRoot, allocationArtifactPath: ctx.allocationArtifactPath,
+    });
+    t.mock.method(Date, 'now', () => Date.parse(NEXT_NOW));
+    const result = await executeForward(ctx, components, () => NEXT_NOW);
+    assert.equal(result.status, 'PUBLISHED_TRANSACTION_V1');
+    assert.equal(components.transport.call_count, 1);
+    const ledger = readRequestLedger({ ledgerRoot: ctx.ledgerRoot });
+    assert.equal(ledger.entries.length, 9);
+    assert.deepEqual(ledger.epoch, before.epoch);
+    assert.deepEqual(ledger.entries.slice(0, 6), before.entries);
+    assert.equal(ledger.requests.find(row => row.request_id === previous.authorization.request_id).provider_quota.reported_used, 122);
+    assert.equal(ledger.requests.find(row => row.request_id === ctx.authorization.request_id).provider_quota.reported_used, 5);
+    assert.deepEqual([FORWARD_FENCE, CONTINUATION_FENCE].map(name => fs.readFileSync(path.join(ctx.trustRoot, name))), originals);
+    assert.equal(fs.existsSync(path.join(ctx.trustRoot, NEXT_FENCE)), true);
+    await assert.rejects(executeForward(ctx, components, () => NEXT_NOW));
+    assert.equal(components.transport.call_count, 1);
+});
+
+test('v5 rejects malformed lineage, stale anchors, non-adjacent evidence and exhausted new quota before sending', async t => {
+    const cases = [
+        ['unpublished second capture', { secondPublished: false }, () => {}, /frozen first receipt/],
+        ['next account mismatch', { accountOverrides: { account_identity_sha256: 'd'.repeat(64) } }, () => {}, /账户身份/],
+        ['account predates reset', { accountOverrides: { observed_at: '2026-11-30T23:59:59Z' } }, () => {}, /账户观测/],
+        ['skipped month', { period: '2027-01' }, () => {}, /相邻/],
+        ['cap exhausted', { used: 450 }, () => {}, /自动预算/],
+        ['changed v4 authorization', {}, ({ previous }) => overwriteReadOnlyFile(previous.authorizationPath, '{}\n'), /frozen continuation/],
+        ['missing v4 fence', {}, ({ ctx }) => fs.unlinkSync(path.join(ctx.trustRoot, CONTINUATION_FENCE)), /ENOENT/],
+        ['checkpoint changed', {}, ({ ctx }) => overwriteReadOnlyFile(path.join(ctx.trustRoot, 'closed-period-checkpoint.json'), '{}\n'), /摘要不符/],
+        ['terminal generation missing', {}, ({ ctx }) =>
+            fs.unlinkSync(path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, 6))), /exact durable anchor/],
+    ];
+    for (const [label, options, change, expected] of cases) {
+        await t.test(label, async tt => {
+            const fixture = await prepareNextPeriod(tt, options);
+            change(fixture);
+            const components = nextComponents(fixture.ctx);
+            await assert.rejects(executeForward(fixture.ctx, components, () => fixture.now), expected);
+            assert.equal(components.transport.call_count, 0);
+            assert.equal(fs.existsSync(path.join(fixture.ctx.trustRoot, NEXT_FENCE)), false);
+            assert.equal(ledgerBinding(fixture.ctx.ledgerRoot).entries, 6);
+        });
+    }
+});
+
+test('v5 contenders send at most once and old-period response headers leave durable consumption without publication', async t => {
+    const { ctx } = await prepareNextPeriod(t);
+    const old = nextComponents(ctx, { responseOverrides: {
+        provider_quota: { 'x-requests-used': '123', 'x-requests-remaining': '377', 'x-requests-last': '1' },
+    } });
+    const contender = nextComponents(ctx);
+    const outcomes = await Promise.allSettled([
+        executeForward(ctx, old, () => NEXT_NOW), executeForward(ctx, contender, () => NEXT_NOW),
+    ]);
+    assert.equal(outcomes.every(row => row.status === 'rejected'), true);
+    assert.equal(old.transport.call_count, 1);
+    assert.equal(contender.transport.call_count, 0);
+    const current = readRequestLedger({ ledgerRoot: ctx.ledgerRoot }).requests.find(row => row.request_id === ctx.authorization.request_id);
+    assert.equal(current.error_classification, 'PROVIDER_QUOTA_RECONCILIATION_FAILED');
+    assert.equal(current.quota_units_charged_or_assumed, 1);
+    assert.equal(old.transactionPublisher.call_count, 0);
+    writeReadOnlyCanonicalJson(ctx.authorizationPath, { ...ctx.authorization, authorization_id: 'sda_next_attempt_again' });
+    assert.equal(fs.existsSync(path.join(ctx.trustRoot, NEXT_FENCE)), true);
+    await assert.rejects(executeForward(ctx, contender, () => NEXT_NOW), { code: 'AUTHORIZATION_QUOTA_ADJUDICATION_REQUIRED' });
+    assert.equal(contender.transport.call_count, 0);
+});
