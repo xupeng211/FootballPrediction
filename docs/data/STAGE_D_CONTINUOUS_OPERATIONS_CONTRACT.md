@@ -489,6 +489,29 @@ Stage D 请求的市场为 `h2h`。同一博彩公司在响应里同时返回 `h
 通过赛事身份匹配的赔率记录使用权威赛程的球队名称和开球时间。供应商开球时间仍用于
 上游身份校验，并随原件留存。匹配容差及隔离规则沿用现有赛事身份合同。
 
+### 已保存响应补录
+
+`scripts/ops/stage_d_capture_backfill.js` 支持 `plan` 与 `apply`。两者接收准确绝对路径
+`--authority-root`、`--evidence-root`、`--fixture-universe-raw` 及同一证据根内的
+`--capture-id`。权威分配文件取自目标交易库的 `allocation.authority.json`。
+只接纳既有 `LIVE_CAPTURE` 英超单次 `h2h / uk / decimal` 成功响应的不可变原件与回执。
+
+`plan` 返回计划及 `plan_sha256`，绑定目标库路径、目录身份、分配及赛程摘要、证据根和
+原件回执、父交易、状态摘要及待发布的逻辑批次、内容与条数。正式执行前由 Controller
+核对主干准确版本与复原证据，并取得 Owner 针对该目标的独立批准。`apply` 另须传
+`--authorization` 及 `--expected-authorization-sha256`。授权文件由执行用户持有，
+位于权限 `0700` 的私有目录，文件权限为 `0400`。内容含三项字段：
+`schema_version` 为 `footballprediction-stage-d-capture-backfill-authorization/v1`，
+`approved_plan_sha256` 为批准的计划摘要，`expires_at` 为 UTC 到期时间。
+文件摘要、到期时间或现行计划不符时拒绝。文件校验承担本地工程授权绑定，Owner 决定与
+准确版本由 Controller 留证。
+
+写入复用发布身份审计和 transaction-v1 锁内父状态校验。发布时间由原子发布器记录。
+同一原件已经提交时，精确核对原交易及回执来源并返回原交易，新增为零。
+重新启动进程运行 `plan` 可核对已提交交易及赔率可用时间。若提交结果含糊，先做这次
+独立回读并保留现场，恢复与再次执行各按其授权处理。补录只使用本地证据，
+供应商请求及账本消费均由原采集流程管理。
+
 The controlled adapter is ordered as follows:
 
 ```text

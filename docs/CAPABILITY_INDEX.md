@@ -156,6 +156,10 @@ low。collector 正式开放继续取决于业务验收和 Gate 3。治理工具
 
 ### Stage D current capability note
 
+已保存响应补录入口 `scripts/ops/stage_d_capture_backfill.js` 复用现有原件校验、
+身份及赔率投影、事务发布和权威回读。`plan` 只读，`apply` 绑定一份独立授权与精确计划。
+同一原件已发布时返回原交易。该入口的正式补录执行仍需单独批准。
+
 后续记账复用同一账本格式及单次受控入口。v3 授权在隔离环境验证两段账本绑定、已核验期初用量与回执对账、RAW 留存和交易发布。首次单次试采已验证真实响应留存和额度对账。隔离重放证明胜平负赔率可按权威赛程投影和回读；正式补录及持续采集仍待验收。见 [Stage D 合同](data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md)。
 
 Stage D's controlled adapter prospectively persists separate immutable,
