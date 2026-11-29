@@ -1,6 +1,6 @@
 """核对有独立固定路径的 Stage D 修复工单。
 
-覆盖额度裁决原子发布、历史消费凭证兼容、单次试采赔率投影和已保存响应补录。
+覆盖额度裁决原子发布、历史消费凭证兼容、单次试采赔率投影、已保存响应补录和同账期接续。
 
 lifecycle: permanent
 """
@@ -108,6 +108,22 @@ STAGE_D_BOUNDED_BACKFLOWS = (
                 "tests/unit/market_evidence/stage_d_capture_backfill.test.js",
             }
         ),
+    ),
+    StageDBoundedBackflow(
+        "FP_STAGE_D_SAME_PERIOD_CONTINUATION",
+        "Stage D same-period continuation",
+        "nine",
+        frozenset(
+            {
+                *_PROJECTION_DOCS,
+                _STAGE_D_OPERATIONS,
+                "src/infrastructure/market_evidence/stageDForwardAccounting.js",
+                "tests/unit/market_evidence/stage_d_controlled_initialization.test.js",
+                "tests/unit/market_evidence/stage_d_forward_accounting.test.js",
+            }
+        ),
+        _PROJECTION_DOCS,
+        ("capability", "milestone", "blocker"),
     ),
 )
 
