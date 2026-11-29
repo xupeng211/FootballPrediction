@@ -1,14 +1,16 @@
-"""已保存响应补录的文件动作与文档门禁。
+"""已保存响应补录及逐场补漏的文件动作与文档门禁。
 
 lifecycle: permanent
 """
 
 from dataclasses import replace
+import json
 
 import pytest
 
 from scripts.ops.helpers import git_change_helpers
 from scripts.ops.helpers.agent_workflow_contract import MissionScope
+from scripts.ops.helpers.documentation_backflow import check_documentation_backflow
 from scripts.ops.helpers.stage_d_quota_atomic_backflow import (
     STAGE_D_BOUNDED_BACKFLOWS,
     validate_stage_d_bounded_backflow,
@@ -84,3 +86,99 @@ def test_backfill_gate_requires_new_entrypoint_and_existing_docs(
             head,
             document_has_update=visible_update,
         ) == ["Stage D retained capture backfill requires its validated CRITICAL eight-file scope"]
+
+
+_SUPPLEMENT_MISSION = "FP_STAGE_D_CAPTURE_SUPPLEMENT"
+_SUPPLEMENT_SCOPE_PATH = f"docs/agentic/missions/{_SUPPLEMENT_MISSION}.json"
+_SUPPLEMENT_DOCS = {
+    "README.md",
+    "docs/data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md",
+    "docs/ACTIVE_MILESTONE.md",
+    "docs/CAPABILITY_INDEX.md",
+    "docs/PROJECT_STATUS.md",
+}
+_SUPPLEMENT_EXISTING = _SUPPLEMENT_DOCS | {
+    _CLI,
+    "src/infrastructure/fixture_universe/FixtureUniverse.js",
+    "src/infrastructure/market_evidence/authorityReader.js",
+    "src/infrastructure/market_evidence/prospectiveBatch.js",
+    "src/infrastructure/market_evidence/theOddsApiAdapter.js",
+    "src/infrastructure/market_evidence/transactionContract.js",
+    "tests/unit/market_evidence/stage_d_capture_backfill.test.js",
+}
+_SUPPLEMENT_MODULE = "src/infrastructure/market_evidence/stageDCaptureSupplement.js"
+_SUPPLEMENT_NEW = {
+    _SUPPLEMENT_SCOPE_PATH,
+    _SUPPLEMENT_MODULE,
+    "src/infrastructure/market_evidence/stageDCaptureSupplementContract.js",
+}
+_SUPPLEMENT_PATHS = _SUPPLEMENT_EXISTING | _SUPPLEMENT_NEW
+
+
+def _commit_supplement(tmp_path, scope, variant):
+    _git(tmp_path, "init", "-q")
+    for file_path in _SUPPLEMENT_EXISTING:
+        _write(tmp_path, file_path, "已保存响应的原有补录规则。\n")
+    if variant == "modified-new-module":
+        _write(tmp_path, _SUPPLEMENT_MODULE, "// 该模块在基线中已存在。\n")
+    base = _commit(tmp_path, "Supplement base")
+    paths = _SUPPLEMENT_PATHS.copy()
+    if variant == "missing-module":
+        paths.remove(_SUPPLEMENT_MODULE)
+    if variant == "extra-governance":
+        paths.add("AGENTS.md")
+    for file_path in paths:
+        if variant == "nonregular-module" and file_path == _SUPPLEMENT_MODULE:
+            (tmp_path / file_path).symlink_to("authorityReader.js")
+            continue
+        content = "已有发布记录可按缺失场次追加证据。\n"
+        if file_path == _SUPPLEMENT_SCOPE_PATH:
+            content = json.dumps(scope.to_dict())
+        if variant == "comment-only" and file_path == "docs/PROJECT_STATUS.md":
+            content = "已保存响应的原有补录规则。\n\n<!-- 记录补漏 -->\n"
+        _write(tmp_path, file_path, content)
+    return base, _commit(tmp_path, "Supplement candidate"), paths
+
+
+@pytest.mark.parametrize(
+    ("variant", "expected"),
+    [
+        ("valid", None),
+        ("extra-governance", "exact fifteen mission paths"),
+        ("missing-module", "exact fifteen mission paths"),
+        ("modified-new-module", "in-place edits and the specified new files"),
+        ("nonregular-module", "regular tracked files"),
+        ("comment-only", "changed visible document body: docs/PROJECT_STATUS.md"),
+        ("other-mission", "retained capture backfill requires its exact eight mission paths"),
+        ("other-reference", "PR scope reference"),
+        ("entrypoint-impact-missing", "requires 'Canonical entrypoint changed?' = yes"),
+    ],
+)
+def test_supplement_requires_its_own_scope_and_committed_backflow(
+    tmp_path, monkeypatch, variant, expected
+):
+    scope = replace(
+        _SCOPE,
+        mission_id=_SUPPLEMENT_MISSION,
+        authorized_paths=tuple(sorted(_SUPPLEMENT_PATHS)),
+    )
+    monkeypatch.setattr(git_change_helpers, "ROOT_HELPER", tmp_path)
+    base, head, paths = _commit_supplement(tmp_path, scope, variant)
+    body = _body(
+        _SUPPLEMENT_MISSION,
+        entrypoint="no" if variant == "entrypoint-impact-missing" else "yes",
+        updated_docs=", ".join(sorted(_SUPPLEMENT_DOCS)),
+    )
+    if variant == "other-reference":
+        body = body.replace(_SUPPLEMENT_SCOPE_PATH, _SPEC.scope)
+    errors = check_documentation_backflow(
+        body,
+        paths,
+        mission_scope=_SCOPE if variant == "other-mission" else scope,
+        base_ref=base,
+        head_ref=head,
+    )
+    if expected is None:
+        assert errors == []
+    else:
+        assert any(expected in error for error in errors), errors
