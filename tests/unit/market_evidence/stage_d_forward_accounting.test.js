@@ -12,7 +12,7 @@ const { buildBackupFixture } = require('../../helpers/backup_authority_fixture')
 const stage = require('../../../src/infrastructure/market_evidence/stageDOperations');
 const backup = require('../../../src/infrastructure/market_evidence/backup');
 const { executeRestore } = require('../../../src/infrastructure/market_evidence/backup/restoreExecutor');
-const { inspectForwardAccounting } = require('../../../src/infrastructure/market_evidence/stageDForwardAccounting');
+const { inspectForwardAccounting, readForwardAccountingEvidence, validateSamePeriodContinuation } = require('../../../src/infrastructure/market_evidence/stageDForwardAccounting');
 const cli = path.resolve(__dirname, '../../../scripts/ops/stage_d_cycle.js');
 
 function write(root, name, value) {
@@ -355,4 +355,48 @@ test('offline replay rejects a reported transmission or receipt in the future of
     assert.throws(() => inspectForwardAccounting({
         ...input, checkpointPath: end.filename, checkpointSha256: end.sha,
     }), /核验时点/);
+});
+
+
+test('same-period continuation uses an independent terminal checkpoint and post-receipt balance', t => {
+    const { input, checkpoint } = fixture(t);
+    transmit(input);
+    complete(input, 121, { receiptEvidenceReference: 'receipts/open-request.json' });
+    const end = checkpoint('checkpoint-terminal.json');
+    const evidence = readForwardAccountingEvidence({ ...input, checkpointPath: end.filename, checkpointSha256: end.sha });
+    const config = JSON.parse(fs.readFileSync(input.quotaConfigPath, 'utf8'));
+    const params = {
+        evidence, config,
+        prior: stage.readRequestLedger({ ledgerRoot: input.priorLedgerRoot }),
+        forward: stage.readRequestLedger({ ledgerRoot: input.ledgerRoot }),
+        now: input.now,
+        authorization: {
+            forward_accounting: { opening_sha256: input.openingSha256 },
+            quota_config_sha256: evidence.opening.quota_config_sha256,
+            run_id: 'second-run', request_id: 'second-request', issued_at: input.now,
+            expires_at: evidence.opening.expires_at,
+        },
+        observedAccount: { ...evidence.account, used: 121, remaining: 379 },
+        receipt: {
+            provider: stage.PROVIDER, acquisition_mode: 'LIVE_CAPTURE', http_status: 200,
+            capture_id: 'open-request', request_started_at: input.now, response_received_at: input.now,
+            sanitized_request_parameters: { markets: 'h2h', regions: 'uk', oddsFormat: 'decimal' },
+            provider_quota: { 'x-requests-used': '121', 'x-requests-remaining': '379', 'x-requests-last': '1' },
+        },
+    };
+    assert.deepEqual(validateSamePeriodContinuation(params), { reported_used: 121, reported_remaining: 379 });
+    assert.throws(() => validateSamePeriodContinuation({
+        ...params, evidence: readForwardAccountingEvidence(input),
+    }), /独立锚点/);
+    assert.throws(() => validateSamePeriodContinuation({
+        ...params, receipt: { ...params.receipt, provider_quota: { 'x-requests-last': '1' } },
+    }), /回执与账本/);
+    assert.throws(() => validateSamePeriodContinuation({
+        ...params, observedAccount: { ...params.observedAccount, used: 120, remaining: 380 },
+    }), /余额偏离/);
+    assert.throws(() => validateSamePeriodContinuation({
+        ...params, authorization: {
+            ...params.authorization, expires_at: new Date(Date.parse(config.period_end_at) + 1).toISOString(),
+        },
+    }), /当期证据窗口/);
 });

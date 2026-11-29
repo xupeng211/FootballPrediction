@@ -8,6 +8,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const stage = require('./stageDOperations');
 const { openMarketEvidenceAuthoritySnapshot } = require('./authorityReader');
+const { stableStringify } = require('./contracts');
 
 const SCHEMA = 'footballprediction-stage-d-forward-opening/v1';
 const DAY_MS = 86_400_000;
@@ -203,6 +204,44 @@ function validateForwardAccountingEvidence({ evidence, prior, forward, config, o
         account.remaining - 1 >= config.reserved_safety_buffer, '预留一次请求会超过预算');
 }
 
+// 延续账使用首次开账原件来核对前缀，再使用单独观测的当期余额。
+function validateSamePeriodContinuation({ evidence, prior, forward, config, authorization, observedAccount, receipt, now }) {
+    const { forward_accounting: binding } = authorization;
+    validateForwardAccountingEvidence({
+        evidence, prior, forward, config, now, openingSha256: binding.opening_sha256,
+        quotaConfigSha256: authorization.quota_config_sha256,
+    });
+    const { opening, account } = evidence;
+    const first = verifySingleRequest(forward, opening, account, config, now);
+    requireFact(first.state === 'RECONCILED', '续跑要求第一笔请求已完整对账');
+    const [request] = forward.requests;
+    requireFact(![...prior.requests, request].some(row => row.run_id === authorization.run_id ||
+        row.request_id === authorization.request_id), '续跑不能重用旧运行或请求标识');
+    const quota = first.quota_receipt;
+    requireFact(receipt.provider === stage.PROVIDER && receipt.acquisition_mode === 'LIVE_CAPTURE' &&
+        receipt.http_status >= 200 && receipt.http_status < 300 &&
+        receipt.sanitized_request_parameters.markets === 'h2h' && receipt.sanitized_request_parameters.regions === 'uk' &&
+        receipt.sanitized_request_parameters.oddsFormat === 'decimal' &&
+        request.receipt_evidence_reference === `receipts/${receipt.capture_id}.json` &&
+        utc(receipt.response_received_at) === utc(request.response_received_at) &&
+        stableStringify(receipt.provider_quota) === stableStringify(quota.raw_headers),
+    '首笔正式回执与账本终态不符');
+    verifyForwardResponseTime({
+        transmittedAt: request.transmitted_at, requestStartedAt: receipt.request_started_at,
+        responseAt: receipt.response_received_at, checkedAt: now, config, expiresAt: opening.expires_at,
+    });
+    verifyAccount(observedAccount, opening, config);
+    const observedAt = utc(observedAccount.observed_at);
+    requireFact(observedAt >= utc(request.response_received_at) && observedAt <= utc(authorization.issued_at) &&
+        utc(authorization.expires_at) <= Math.min(observedAt + DAY_MS, utc(config.period_end_at)),
+    '续跑的余额观测或授权超出当期证据窗口');
+    requireFact(observedAccount.used === quota.reported_used && observedAccount.remaining === quota.reported_remaining,
+        '当期账户余额偏离首笔已核实回执');
+    requireFact(observedAccount.used + 1 <= config.automated_spend_limit &&
+        observedAccount.remaining - 1 >= config.reserved_safety_buffer, '续跑预留超过当期预算');
+    return { reported_used: observedAccount.used, reported_remaining: observedAccount.remaining };
+}
+
 function inspectForwardAccounting(input) {
     for (const root of [input.priorLedgerRoot, input.ledgerRoot, input.authorityRoot, input.allocationAuthorityPath, input.runLockTrustRoot]) {
         requireFact(typeof root === 'string' && path.isAbsolute(root), '必须显式指定隔离目录的绝对路径');
@@ -237,7 +276,9 @@ function inspectForwardAccounting(input) {
 
 module.exports = {
     inspectForwardAccounting,
+    readBoundFile,
     readForwardAccountingEvidence,
     validateForwardAccountingEvidence,
+    validateSamePeriodContinuation,
     verifyForwardResponseTime,
 };

@@ -13,7 +13,7 @@ const { bootstrapMarketEvidenceTransactionStore } = require('../../../src/infras
 const { openMarketEvidenceAuthoritySnapshot } = require('../../../src/infrastructure/market_evidence/authorityReader');
 const { buildProspectiveMarketEvidenceTransaction } = require('../../../src/infrastructure/market_evidence/prospectiveBatch');
 const { publishProspectiveMarketEvidenceTransaction } = require('../../../src/infrastructure/market_evidence/atomicPublisher');
-const { createCaptureReceipt } = require('../../../src/infrastructure/market_evidence/evidenceStore');
+const { createCaptureReceipt, loadVerifiedCaptureReceipt } = require('../../../src/infrastructure/market_evidence/evidenceStore');
 const { sha256Text, stableStringify } = require('../../../src/infrastructure/market_evidence/contracts');
 const backup = require('../../../src/infrastructure/market_evidence/backup');
 const { executeRestore } = require('../../../src/infrastructure/market_evidence/backup/restoreExecutor');
@@ -23,6 +23,7 @@ const {
     runLockParentFile,
     runLockAncestorFile,
     runLockTrustFile,
+    runLockGenerationFile,
     initializeRequestAccountingEpoch,
     readRequestLedger,
     recordRequestIntent,
@@ -1388,3 +1389,232 @@ for (const [label, adaptMarker, expectedError, editAfterSeal] of inventoryCases)
         assert.deepEqual(fs.readFileSync(priorPath), priorBytes);
     });
 }
+
+const CONTINUATION_NOW = '2026-11-12T10:00:00Z';
+const CONTINUATION_FENCE = '.stage-d-forward-continuation-spent.json';
+
+async function prepareContinuation(t, {
+    used = 120, firstPublished = true, backfilled = false, continuationAccount = {}, overrides = {},
+} = {}) {
+    const first = makeForwardContext(t, { used });
+    const responseOverrides = { raw_text: first.rawText.replace('epl-fixture-001', 'epl-fixture-002') };
+    const firstComponents = forwardComponents(first, { responseOverrides });
+    if (firstPublished) firstComponents.transactionPublisher = createStageDTransactionPublisher({
+        storeRoot: first.authorityRoot, allocationArtifactPath: first.allocationArtifactPath,
+    });
+    await executeForward(first, firstComponents);
+    const [receipt] = readRequestLedger({ ledgerRoot: first.ledgerRoot }).requests;
+    if (backfilled) {
+        const receiptEvidence = loadVerifiedCaptureReceipt({ receiptPath: path.join(first.evidenceRoot, receipt.receipt_evidence_reference) });
+        const candidate = buildProspectiveMarketEvidenceTransaction({
+            authoritySnapshot: first.authoritySnapshot, universe: first.fixture.universe,
+            oddsRawText: responseOverrides.raw_text, captureReceipt: receiptEvidence,
+        });
+        publishProspectiveMarketEvidenceTransaction({
+            storeRoot: first.authorityRoot, allocationArtifactPath: first.allocationArtifactPath, candidate,
+        });
+    }
+    const ctx = {
+        ...first,
+        authoritySnapshot: openMarketEvidenceAuthoritySnapshot({
+            storeRoot: first.authorityRoot, allocationArtifactPath: first.allocationArtifactPath,
+        }),
+        authorizationPath: path.join(first.trustRoot, 'continuation-authorization.json'),
+    };
+    const { opening_sha256: openingSha } = first.authorization.forward_accounting;
+    const checkpointFile = 'continuation-checkpoint.json';
+    const checkpointSha = writeBoundJson(path.join(ctx.trustRoot, checkpointFile), {
+        opening_sha256: openingSha, ledger: ledgerBinding(ctx.ledgerRoot),
+    });
+    const accountFile = 'continuation-account.json';
+    const accountSha = writeBoundJson(path.join(ctx.trustRoot, accountFile), {
+        provider: 'the-odds-api', account_identity_sha256: FORWARD_ACCOUNT,
+        period_id: ctx.quotaConfig.billing_period_id, period_start_at: ctx.quotaConfig.period_start_at,
+        period_end_at: ctx.quotaConfig.period_end_at, observed_at: CONTINUATION_NOW,
+        used: used + 1, remaining: 499 - used, ...continuationAccount,
+    });
+    const [marker] = consumptionMarkers(ctx);
+    const sha = filename => sha256Text(fs.readFileSync(filename));
+    ctx.authorization = makeAuthorization(ctx, {
+        schema_version: 'footballprediction-stage-d-controlled-initialization-authorization/v4',
+        authorization_id: 'sda_continuation', accounting_epoch_id: FORWARD_EPOCH,
+        issued_at: CONTINUATION_NOW, expires_at: '2026-11-12T10:01:00Z',
+        run_id: 'continuation-run', request_id: 'continuation-request',
+        forward_accounting: {
+            ...first.authorization.forward_accounting, checkpoint_file: checkpointFile, checkpoint_sha256: checkpointSha,
+            consumption_inventory_sha256: sha256Text(stableStringify([{ filename: marker, sha256: sha(path.join(ctx.trustRoot, marker)) }])),
+        },
+        continuation: {
+            activation_sha256: sha(path.join(ctx.trustRoot, FORWARD_FENCE)),
+            first_authorization_id: first.authorization.authorization_id,
+            first_consumption_sha256: sha(path.join(ctx.trustRoot, marker)),
+            first_receipt_sha256: sha(path.join(ctx.evidenceRoot, receipt.receipt_evidence_reference)),
+            account_file: accountFile, account_sha256: accountSha,
+        },
+        ...overrides,
+    });
+    return { ctx, first, receipt, responseOverrides, marker };
+}
+
+function continuationComponents(ctx, options = {}) {
+    return forwardComponents({ ...ctx, used: ctx.used + 1 }, {
+        ...options,
+        responseOverrides: {
+            response_received_at: CONTINUATION_NOW,
+            ...options.responseOverrides,
+        },
+    });
+}
+
+function runContinuation(ctx, components, clock = () => CONTINUATION_NOW) {
+    return executeForward(ctx, components, clock);
+}
+
+test('v4 continues an exact second request after first publication, spends one and preserves the old ledger', async t => {
+    const { ctx, first, responseOverrides } = await prepareContinuation(t, { used: 448 });
+    const originalFence = fs.readFileSync(path.join(ctx.trustRoot, FORWARD_FENCE));
+    const oldLedger = ledgerBinding(ctx.legacy.ledgerRoot);
+    const components = continuationComponents(ctx, { responseOverrides });
+    const result = await runContinuation(ctx, components);
+    assert.equal(result.status, 'NO_OP_DUPLICATE_RAW_HASH');
+    assert.equal(components.transport.call_count, 1);
+    assert.equal(consumptionMarkers(ctx).length, 2);
+    assert.deepEqual(fs.readFileSync(path.join(ctx.trustRoot, FORWARD_FENCE)), originalFence);
+    assert.deepEqual(ledgerBinding(ctx.legacy.ledgerRoot), oldLedger);
+    const { requests } = readRequestLedger({ ledgerRoot: ctx.ledgerRoot });
+    const firstRequest = requests.find(row => row.request_id === 'forward-request');
+    const secondRequest = requests.find(row => row.request_id === 'continuation-request');
+    assert.equal(firstRequest.provider_quota.reported_used, 449);
+    assert.equal(secondRequest.provider_quota.reported_used, 450);
+    assert.equal(secondRequest.provider_quota.reported_remaining, 50);
+    assert.equal(secondRequest.quota_units_charged_or_assumed, 1);
+    assert.equal(fs.existsSync(path.join(ctx.trustRoot, CONTINUATION_FENCE)), true);
+    await assert.rejects(runContinuation(ctx, components), { code: 'STAGE_D_AUTHORIZATION_REPLAY' });
+    const legacyReplay = forwardComponents(first);
+    await assert.rejects(executeForward(first, legacyReplay), { code: 'AUTHORIZATION_AUTHORITY_PRESTATE_MISMATCH' });
+    assert.equal(legacyReplay.transport.call_count, 0);
+    assert.equal(components.transport.call_count, 1);
+});
+
+test('v4 blocks unbound receipt, unpublished first capture, drift, exhausted quota, reused IDs and stale anchors', async t => {
+    const cases = [
+        ['first capture still awaits backfill', { firstPublished: false }, () => {}, /frozen first receipt/],
+        ['first receipt no longer present', {}, ({ ctx, receipt }) =>
+            fs.unlinkSync(path.join(ctx.evidenceRoot, receipt.receipt_evidence_reference)), /ENOENT/],
+        ['supplied receipt digest differs', {}, ({ ctx }) => {
+            ctx.authorization.continuation.first_receipt_sha256 = '0'.repeat(64);
+            writeReadOnlyCanonicalJson(ctx.authorizationPath, ctx.authorization);
+        }, /frozen first receipt/],
+        ['account drift', { continuationAccount: { used: 122, remaining: 378 } }, () => {}, /偏离/],
+        ['account identity', { continuationAccount: { account_identity_sha256: 'd'.repeat(64) } }, () => {}, /账户身份/],
+        ['account period', { continuationAccount: { period_id: '2026-12' } }, () => {}, /账户身份/],
+        ['no quota left', { used: 449 }, () => {}, /预算/],
+        ['request ID reused', { overrides: { request_id: 'forward-request' } }, () => {}, /already used the run or request ID/],
+        ['run ID reused', { overrides: { run_id: 'forward-run' } }, () => {}, /DUPLICATE_RUN_ID|already been accounted/],
+        ['prefix removed while restoring old generation', {}, ({ ctx }) => {
+            const entries = path.join(ctx.ledgerRoot, 'entries');
+            for (const name of fs.readdirSync(entries)) fs.unlinkSync(path.join(entries, name));
+        }, /lost entries|history no longer contains/, true],
+        ['only the genesis generation is anchored', {}, ({ ctx }) => {
+            fs.unlinkSync(path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, ledgerBinding(ctx.ledgerRoot).entries)));
+        }, /lacks its exact durable anchor/, true],
+        ['entire generation anchor chain is absent', {}, ({ ctx }) => {
+            for (const count of [0, ledgerBinding(ctx.ledgerRoot).entries]) {
+                fs.unlinkSync(path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, count)));
+            }
+        }, /lacks its exact durable anchor/, true],
+        ['stale checkpoint bytes', {}, ({ ctx }) =>
+            overwriteReadOnlyFile(path.join(ctx.trustRoot, 'continuation-checkpoint.json'), '{}'), /摘要不符/],
+        ['corrupt activation', {}, ({ ctx }) =>
+            overwriteReadOnlyFile(path.join(ctx.trustRoot, FORWARD_FENCE), '{}'), /frozen continuation original/],
+        ['changed consumption original', {}, ({ ctx, marker }) =>
+            overwriteReadOnlyFile(path.join(ctx.trustRoot, marker), '{}\n'), /consumption marker is malformed/],
+    ];
+    for (const [label, options, perturb, expected, rejectsBeforeProxy] of cases) {
+        await t.test(label, async tt => {
+            const fixture = await prepareContinuation(tt, options);
+            const { ctx } = fixture;
+            perturb(fixture);
+            const components = continuationComponents(ctx);
+            await assert.rejects(runContinuation(ctx, components), expected);
+            assert.equal(components.transport.call_count, 0);
+            if (rejectsBeforeProxy) assert.equal(components.proxyPreflight.call_count, 0);
+            assert.equal(fs.existsSync(path.join(ctx.trustRoot, CONTINUATION_FENCE)), false);
+            assert.equal(ledgerBinding(ctx.ledgerRoot).consumed, label.startsWith('prefix removed') ? 0 : 1);
+        });
+    }
+});
+
+test('v4 rechecks the terminal generation after the initial preflight', async t => {
+    const { ctx } = await prepareContinuation(t);
+    const components = continuationComponents(ctx);
+    const anchor = path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, ledgerBinding(ctx.ledgerRoot).entries));
+    let removed = false;
+    await assert.rejects(runContinuation(ctx, components, () => {
+        if (!removed && fs.existsSync(path.join(ctx.ledgerRoot, RUN_LOCK_FILE))) {
+            fs.unlinkSync(anchor);
+            removed = true;
+        }
+        return CONTINUATION_NOW;
+    }), { code: 'STAGE_D_CONTINUATION_GENERATION_UNSEALED' });
+    assert.equal(removed, true);
+    assert.equal(components.proxyPreflight.call_count, 1);
+    assert.equal(components.transport.call_count, 0);
+    assert.equal(fs.existsSync(path.join(ctx.trustRoot, CONTINUATION_FENCE)), false);
+    assert.equal(ledgerBinding(ctx.ledgerRoot).consumed, 1);
+});
+
+test('v4 rejects an identical replacement authority directory before sending', async t => {
+    const { ctx } = await prepareContinuation(t);
+    const components = continuationComponents(ctx);
+    const replacement = `${ctx.authorityRoot}.replacement`;
+    fs.cpSync(ctx.authorityRoot, replacement, { recursive: true });
+    let replaced = false;
+    await assert.rejects(runContinuation(ctx, components, () => {
+        const ledger = readRequestLedger({ ledgerRoot: ctx.ledgerRoot });
+        if (!replaced && ledger.entries.length === 4) {
+            fs.renameSync(ctx.authorityRoot, `${ctx.authorityRoot}.original`);
+            fs.renameSync(replacement, ctx.authorityRoot);
+            replaced = true;
+        }
+        return CONTINUATION_NOW;
+    }), { code: 'DIRECTORY_IDENTITY_CHANGED' });
+    assert.equal(replaced, true);
+    assert.equal(components.transport.call_count, 0);
+    const second = readRequestLedger({ ledgerRoot: ctx.ledgerRoot }).requests.find(row => row.request_id === 'continuation-request');
+    assert.equal(second.terminal_state, 'CANCELLED_BEFORE_TRANSMISSION');
+    assert.equal(second.transmitted_at, null);
+});
+
+test('v4 same-deployment contenders and a failure at the second transmission cannot dispatch again', async t => {
+    const { ctx } = await prepareContinuation(t);
+    const failure = continuationComponents(ctx, { error: new Error('isolated transport failure') });
+    const contender = continuationComponents(ctx);
+    const outcomes = await Promise.allSettled([runContinuation(ctx, failure), runContinuation(ctx, contender)]);
+    assert.equal(outcomes.filter(result => result.status === 'rejected').length, 2);
+    assert.equal(failure.transport.call_count, 1);
+    assert.equal(contender.transport.call_count, 0);
+    const authorization = { ...ctx.authorization, authorization_id: 'sda_attempt_again' };
+    writeReadOnlyCanonicalJson(ctx.authorizationPath, authorization);
+    await assert.rejects(runContinuation(ctx, contender), { code: 'STAGE_D_CONTINUATION_ALREADY_SPENT' });
+    assert.equal(contender.transport.call_count, 0);
+    assert.equal(ledgerBinding(ctx.ledgerRoot).consumed, 2);
+});
+
+
+test('v4 binds the verified parent after separate retained-capture publication', async t => {
+    const { ctx, first, responseOverrides } = await prepareContinuation(t, { firstPublished: false, backfilled: true });
+    assert.notEqual(ctx.authoritySnapshot.head_transaction_id, first.authoritySnapshot.head_transaction_id);
+    const raw = JSON.parse(responseOverrides.raw_text);
+    raw[0].bookmakers[0].markets[0].outcomes[0].price += 0.05;
+    const components = continuationComponents(ctx, { responseOverrides: {
+        raw_text: JSON.stringify(raw), response_received_at: CONTINUATION_NOW,
+    } });
+    components.transactionPublisher = createStageDTransactionPublisher({
+        storeRoot: ctx.authorityRoot, allocationArtifactPath: ctx.allocationArtifactPath,
+    });
+    const result = await runContinuation(ctx, components);
+    assert.equal(result.status, 'PUBLISHED_TRANSACTION_V1');
+    assert.equal(components.transport.call_count, 1);
+    assert.notEqual(result.publication.fresh_authority_snapshot.head_transaction_id, ctx.authoritySnapshot.head_transaction_id);
+});

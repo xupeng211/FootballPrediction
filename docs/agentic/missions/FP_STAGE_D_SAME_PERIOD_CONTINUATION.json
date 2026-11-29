@@ -1,0 +1,29 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_SAME_PERIOD_CONTINUATION",
+  "task_type": "source-code",
+  "workflow_class": "CRITICAL",
+  "authorized_paths": [
+    "docs/ACTIVE_MILESTONE.md",
+    "docs/CAPABILITY_INDEX.md",
+    "docs/PROJECT_STATUS.md",
+    "docs/agentic/missions/FP_STAGE_D_SAME_PERIOD_CONTINUATION.json",
+    "docs/data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md",
+    "src/infrastructure/market_evidence/stageDForwardAccounting.js",
+    "src/infrastructure/market_evidence/stageDOperations.js",
+    "tests/unit/market_evidence/stage_d_controlled_initialization.test.js",
+    "tests/unit/market_evidence/stage_d_forward_accounting.test.js"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": ["AGENTS.md", "docs/AGENT_WORKFLOW.md", "Makefile"],
+  "excluded_prefixes": [".github/", "config/", "data/", "database/", "deploy/", "scripts/"],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "仅在同一部署、同一账户、同一后续账本和同一获批账期对一笔新授权开放第二次单笔事件。",
+    "保留首笔原件、历史账本和扣费 UNKNOWN；保持 v2/v3 互斥、永久切换、1 点、自动上限 450、至少保留 50、证据优先和原交易权威。",
+    "复用现有受控入口和独立审批，不扩展供应商、市场、地区、第三笔、自动重试或跨账期。"
+  ],
+  "forbidden_side_effects": [
+    "本地验证只使用断网隔离夹具。禁止访问实际供应商或凭据、真实 Gate 3 授权、生产读写、实际补录、调度、远端写入和正式付费审核。"
+  ]
+}

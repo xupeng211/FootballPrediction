@@ -107,6 +107,9 @@ const FORWARD_AUTHORIZATION_SCHEMA_VERSION = 'footballprediction-stage-d-control
 const FORWARD_RUNTIME = Symbol('stage-d-forward-runtime');
 const CONTROLLED_DEPLOYMENT = Symbol('stage-d-controlled-deployment');
 const FORWARD_DEPLOYMENT_FENCE = '.stage-d-forward-active.json';
+const CONTINUATION_AUTHORIZATION_SCHEMA_VERSION = 'footballprediction-stage-d-controlled-initialization-authorization/v4';
+const FORWARD_ACTIVATION_SCHEMA_VERSION = 'footballprediction-stage-d-forward-activation/v1';
+const CONTINUATION_FENCE = '.stage-d-forward-continuation-spent.json';
 const CONTROLLED_DEPLOYMENT_LOCK = '.stage-d-controlled-deployment.lock.json';
 const CONTROLLED_AUTHORIZATION_STATUS = 'OWNER_AND_CHIEF_ENGINEER_AUTHORIZED';
 const CONTROLLED_AUTHORIZATION_MISSION = 'CONTROLLED_STAGE_D_SINGLE_CYCLE';
@@ -455,7 +458,7 @@ function ensureChildDirectoryDescriptor(parentDescriptor, name, label) {
 }
 
 // eslint-disable-next-line complexity -- descriptor/inode/permission checks are deliberately explicit for governed evidence.
-function readRegularFileBytes(filePath, label, { immutable = true } = {}) {
+function readRegularFileBytes(filePath, label, { immutable = true, encoding = 'utf8' } = {}) {
     const before = fs.lstatSync(filePath);
     if (before.isSymbolicLink() || !before.isFile()) fail('UNSAFE_PATH', `${label} must be a regular file`);
     if (immutable && (before.mode & 0o222) !== 0) fail('MUTABLE_EVIDENCE', `${label} must be read-only`);
@@ -465,7 +468,7 @@ function readRegularFileBytes(filePath, label, { immutable = true } = {}) {
         const opened = fs.fstatSync(fd);
         if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) fail('UNSAFE_PATH', `${label} changed during open`);
         if (immutable && (opened.mode & 0o222) !== 0) fail('MUTABLE_EVIDENCE', `${label} became writable during open`);
-        const bytes = fs.readFileSync(fd, 'utf8');
+        const bytes = fs.readFileSync(fd, encoding);
         const after = fs.fstatSync(fd);
         if (after.dev !== opened.dev || after.ino !== opened.ino) fail('UNSAFE_PATH', `${label} changed during read`);
         if (immutable && (after.mode & 0o222) !== 0) fail('MUTABLE_EVIDENCE', `${label} became writable during read`);
@@ -672,6 +675,7 @@ function controlledAuthorizationScope(authorization) {
         quota_config_sha256: authorization.quota_config_sha256,
         quota_adjudication_sha256: authorization.quota_adjudication_sha256,
         ...(authorization.forward_accounting ? { forward_accounting: authorization.forward_accounting } : {}),
+        ...(authorization.continuation ? { continuation: authorization.continuation } : {}),
         fixture_universe_raw_sha256: authorization.fixture_universe_raw_sha256,
         run_id: authorization.run_id,
         request_id: authorization.request_id,
@@ -708,9 +712,31 @@ function validateForwardAuthorizationBinding(value) {
     }
 }
 
+function isForwardAuthorization(authorization) {
+    return authorization?.schema_version === FORWARD_AUTHORIZATION_SCHEMA_VERSION || isContinuation(authorization);
+}
+
+function isContinuation(authorization) {
+    return authorization?.schema_version === CONTINUATION_AUTHORIZATION_SCHEMA_VERSION;
+}
+
+function validateContinuationBinding(binding) {
+    assertExactKeys(binding, [
+        'activation_sha256', 'first_authorization_id', 'first_consumption_sha256', 'first_receipt_sha256',
+        'account_file', 'account_sha256',
+    ], 'Stage D continuation');
+    for (const field of ['activation_sha256', 'first_consumption_sha256', 'first_receipt_sha256', 'account_sha256']) {
+        assertSha256(binding[field], field);
+    }
+    if (typeof binding.first_authorization_id !== 'string' || !/^sda_[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(binding.first_authorization_id) ||
+        typeof binding.account_file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.json$/.test(binding.account_file)) {
+        fail('INVALID_AUTHORIZATION', 'continuation first authorization ID or account filename is invalid');
+    }
+}
+
 // eslint-disable-next-line complexity -- controlled authorization validates each immutable scope field independently.
 function validateStageDControlledAuthorization({ authorization, authoritySnapshot, authorityRoot, allocationArtifactPath, ledger, quotaConfig, quotaConfigSha256, quotaAdjudicationSha256, fixtureUniverseRawSha256, now } = {}) {
-    const forward = authorization?.schema_version === FORWARD_AUTHORIZATION_SCHEMA_VERSION;
+    const forward = isForwardAuthorization(authorization);
     assertExactKeys(
         authorization,
         [
@@ -737,12 +763,14 @@ function validateStageDControlledAuthorization({ authorization, authoritySnapsho
             'issued_at',
             'expires_at',
             ...(forward ? ['forward_accounting'] : []),
+            ...(isContinuation(authorization) ? ['continuation'] : []),
         ],
         'Stage D controlled authorization'
     );
     if ((!forward && authorization.schema_version !== CONTROLLED_AUTHORIZATION_SCHEMA_VERSION) || authorization.authorization_status !== CONTROLLED_AUTHORIZATION_STATUS) fail('INVALID_AUTHORIZATION', 'controlled authorization schema or approval status is invalid');
     if (forward) {
         validateForwardAuthorizationBinding(authorization.forward_accounting);
+        if (isContinuation(authorization)) validateContinuationBinding(authorization.continuation);
         if (authorization.quota_adjudication_sha256 !== null) fail('INVALID_AUTHORIZATION', 'forward accounting cannot consume a prior quota adjudication');
     }
     if (!/^sda_[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(authorization.authorization_id)) fail('INVALID_AUTHORIZATION', 'authorization_id is invalid');
@@ -1266,6 +1294,13 @@ function latestBoundRunLockGeneration(token, ledger, ledgerRoot) {
         });
     }
     return latest;
+}
+
+function assertContinuationTerminalGeneration(context, ledger) {
+    const latest = latestBoundRunLockGeneration(context, ledger, ledger.root);
+    if (latest?.entry_count !== ledger.entries.length || latest.last_entry_hash !== ledger.last_entry_hash) {
+        fail('STAGE_D_CONTINUATION_GENERATION_UNSEALED', 'the first terminal ledger generation lacks its exact durable anchor');
+    }
 }
 
 function bindStageDRunLockGeneration(token, { ledgerRoot = token?.root, expectedLedgerIdentity = null } = {}) {
@@ -3238,6 +3273,8 @@ function assertDeploymentRecordAbsent(trustDirectoryFd, name, code, detail) {
 function assertForwardDeploymentUnused(trustDirectoryFd) {
     assertDeploymentRecordAbsent(trustDirectoryFd, FORWARD_DEPLOYMENT_FENCE,
         'STAGE_D_FORWARD_ALREADY_ACTIVE', 'this deployment already has a forward accounting activation fence');
+    assertDeploymentRecordAbsent(trustDirectoryFd, CONTINUATION_FENCE,
+        'STAGE_D_FORWARD_ALREADY_ACTIVE', 'this deployment retains a spent forward continuation fence');
 }
 
 function validateHistoricalConsumptionMarker(marker, filename) {
@@ -3280,13 +3317,16 @@ function validateHistoricalConsumptionMarker(marker, filename) {
     assertUtc(marker.consumed_at, `${label}.consumed_at`);
 }
 
-function assertForwardConsumptionInventory(trustDirectoryFd, expectedSha256) {
+function assertForwardConsumptionInventory(trustDirectoryFd, expectedSha256, continuation = null) {
     const files = fs.readdirSync(directoryFdPath(trustDirectoryFd))
         .filter(name => name.startsWith(CONTROLLED_AUTHORIZATION_CONSUMPTION_FILE_PREFIX)).sort();
     const entries = files.map(name => {
         const { bytes } = readRegularFileBytes(scopedPath(trustDirectoryFd, name), 'Stage D controlled consumption record');
         const marker = parseCanonicalJsonBytes(bytes, 'Stage D controlled consumption record');
         validateHistoricalConsumptionMarker(marker, name);
+        if (continuation && (marker.run_id === continuation.run_id || marker.request_id === continuation.request_id)) {
+            fail('STAGE_D_CONTINUATION_ID_REPLAY', 'a consumed deployment record already used the run or request ID');
+        }
         return { filename: name, sha256: sha256Text(bytes) };
     });
     if (sha256Text(stableStringify(entries)) !== expectedSha256) {
@@ -3294,9 +3334,81 @@ function assertForwardConsumptionInventory(trustDirectoryFd, expectedSha256) {
     }
 }
 
-function validateForwardRuntime({ authorizationRecord, ledgerRoot, runLockTrustRoot, quotaConfig, ledger, now, existingTrustFd = null, priorLock = null }) {
+function assertContinuationUnused(trustFd) {
+    assertDeploymentRecordAbsent(trustFd, CONTINUATION_FENCE,
+        'STAGE_D_CONTINUATION_ALREADY_SPENT', 'the deployment has already spent its second capture opportunity');
+}
+
+function readBoundContinuationRecord(trustFd, name, digest) {
+    const { bytes } = readRegularFileBytes(scopedPath(trustFd, name), 'Stage D continuation record');
+    if (sha256Text(bytes) !== digest) fail('STAGE_D_CONTINUATION_BINDING_MISMATCH', 'a frozen continuation original changed');
+    return parseCanonicalJsonBytes(bytes, 'Stage D continuation record');
+}
+
+function validateContinuationOriginals({ trustFd, authorization, opening, ledger }) {
+    assertContinuationUnused(trustFd);
+    const { continuation, forward_accounting: binding } = authorization;
+    const activation = readBoundContinuationRecord(trustFd, FORWARD_DEPLOYMENT_FENCE, continuation.activation_sha256);
+    const markerName = controlledAuthorizationMarkerName({ authorization_id: continuation.first_authorization_id });
+    const first = readBoundContinuationRecord(trustFd, markerName, continuation.first_consumption_sha256);
+    validateHistoricalConsumptionMarker(first, markerName);
+    const expected = {
+        schema_version: FORWARD_ACTIVATION_SCHEMA_VERSION,
+        authorization_sha256: first.authorization_sha256,
+        opening_sha256: binding.opening_sha256,
+        checkpoint_sha256: activation.checkpoint_sha256,
+        account_identity_sha256: binding.account_identity_sha256,
+        consumption_inventory_sha256: activation.consumption_inventory_sha256,
+        accounting_epoch_id: authorization.accounting_epoch_id,
+        prior_ledger_root: binding.prior_ledger_root,
+        ledger_root: binding.ledger_root,
+        run_id: opening.run_id,
+        request_id: opening.request_id,
+        activated_at: first.consumed_at,
+    };
+    assertSha256(activation.checkpoint_sha256, 'first activation checkpoint digest');
+    assertSha256(activation.consumption_inventory_sha256, 'first activation inventory digest');
+    const request = ledger.requests[0];
+    if (stableStringify(activation) !== stableStringify(expected) ||
+        first.schema_version !== 'footballprediction-stage-d-controlled-initialization-consumption/v2' ||
+        first.quota_adjudication_sha256 !== null || first.accounting_epoch_id !== expected.accounting_epoch_id ||
+        first.authority_pre_head !== opening.segment.head || first.run_id !== expected.run_id ||
+        first.request_id !== expected.request_id || !request?.transmitted_at ||
+        Date.parse(first.consumed_at) > Date.parse(request.transmitted_at)) {
+        fail('STAGE_D_CONTINUATION_BINDING_MISMATCH', 'first activation and consumption do not bind the first ledger request');
+    }
+}
+
+function readContinuationReceipt(evidencePersistence, reference, digest, authoritySnapshot) {
+    const match = /^receipts\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$/.exec(reference || '');
+    if (!match) fail('STAGE_D_CONTINUATION_RECEIPT_REQUIRED', 'the terminal ledger must reference the first immutable receipt');
+    return withEvidenceDirectories(evidencePersistence, ({ receiptDescriptor, rawDescriptor }) => {
+        const receiptPath = scopedPath(receiptDescriptor.fd, match[1]);
+        const observed = readRegularFileBytes(receiptPath, 'first Stage D capture receipt', { encoding: null });
+        const { receipt, receipt_sha256: receiptSha } = loadVerifiedCaptureReceipt({
+            receiptPath, receiptBytes: observed.bytes.toString('utf8'), expectedIdentity: observed.stat,
+        });
+        if (crypto.createHash('sha256').update(observed.bytes).digest('hex') !== digest) {
+            fail('STAGE_D_CONTINUATION_RECEIPT_REQUIRED', 'the frozen first receipt bytes differ');
+        }
+        const published = authoritySnapshot.capture_bindings.some(capture =>
+            capture.provider === receipt.provider && capture.capture_id === receipt.capture_id &&
+            capture.receipt_sha256 === receiptSha && capture.raw_sha256 === receipt.raw_sha256);
+        const rawName = `${receipt.raw_sha256}.json`;
+        if (receiptSha !== digest || !published || receipt.raw_evidence_reference !== `raw/${rawName}`) {
+            fail('STAGE_D_CONTINUATION_RECEIPT_REQUIRED', 'the frozen first receipt must be present in the bound transaction authority');
+        }
+        const raw = readRegularFileBytes(scopedPath(rawDescriptor.fd, rawName), 'first Stage D RAW', { encoding: null });
+        if (crypto.createHash('sha256').update(raw.bytes).digest('hex') !== receipt.raw_sha256 || raw.bytes.length !== receipt.response_size_bytes) {
+            fail('STAGE_D_CONTINUATION_RECEIPT_REQUIRED', 'the frozen first RAW bytes must match the receipt');
+        }
+        return receipt;
+    });
+}
+
+function validateForwardRuntime({ authorizationRecord, ledgerRoot, runLockTrustRoot, quotaConfig, ledger, now, existingTrustFd = null, priorLock = null, evidencePersistence = null, authoritySnapshot = null }) {
     // 避免在两个模块初始化时互相加载。离线入口与 binder 调用同一证据验证函数。
-    const { readForwardAccountingEvidence, validateForwardAccountingEvidence } = require('./stageDForwardAccounting');
+    const { readBoundFile, readForwardAccountingEvidence, validateForwardAccountingEvidence, validateSamePeriodContinuation } = require('./stageDForwardAccounting');
     const { authorization, trust_identity: trustIdentity } = authorizationRecord;
     const binding = authorization.forward_accounting;
     if (binding.ledger_root !== path.resolve(ledgerRoot) || binding.trust_root !== path.resolve(runLockTrustRoot) ||
@@ -3306,8 +3418,9 @@ function validateForwardRuntime({ authorizationRecord, ledgerRoot, runLockTrustR
     const trust = openTrustedRuntimeRoot(ledgerRoot, runLockTrustRoot, trustIdentity);
     try {
         const trustFd = existingTrustFd ?? trust.fd;
-        assertForwardDeploymentUnused(trustFd);
-        assertForwardConsumptionInventory(trustFd, binding.consumption_inventory_sha256);
+        const continuing = isContinuation(authorization);
+        if (!continuing) assertForwardDeploymentUnused(trustFd);
+        assertForwardConsumptionInventory(trustFd, binding.consumption_inventory_sha256, continuing ? authorization : null);
         const prior = readRequestLedger({ ledgerRoot: binding.prior_ledger_root, expectedRootIdentity: binding.prior_ledger_identity });
         if (priorLock !== null) latestBoundRunLockGeneration(priorLock, prior, binding.prior_ledger_root);
         const evidence = readForwardAccountingEvidence({
@@ -3315,24 +3428,38 @@ function validateForwardRuntime({ authorizationRecord, ledgerRoot, runLockTrustR
             accountPath: scopedPath(trustFd, binding.account_file), historyPath: scopedPath(trustFd, binding.history_file),
             checkpointPath: scopedPath(trustFd, binding.checkpoint_file), checkpointSha256: binding.checkpoint_sha256,
         });
+        if (continuing) {
+            validateContinuationOriginals({ trustFd, authorization, opening: evidence.opening, ledger });
+            const { continuation } = authorization;
+            const observedAccount = readBoundFile(scopedPath(trustFd, continuation.account_file), continuation.account_sha256);
+            const receipt = readContinuationReceipt(evidencePersistence, ledger.requests[0]?.receipt_evidence_reference,
+                continuation.first_receipt_sha256, authoritySnapshot);
+            assertControlledAuthorizationWindow({ issuedAt: authorization.issued_at, expiresAt: authorization.expires_at, now });
+            return validateSamePeriodContinuation({ evidence, prior, forward: ledger, config: quotaConfig,
+                authorization, observedAccount, receipt, now });
+        }
         validateForwardAccountingEvidence({
             evidence, prior, forward: ledger, config: quotaConfig, now,
             openingSha256: binding.opening_sha256, quotaConfigSha256: authorization.quota_config_sha256,
         });
-        const { opening, account } = evidence;
-        if (opening.segment.head !== authorization.authority_pre_head || opening.segment.state_hash !== authorization.authority_pre_state_hash) {
-            fail('AUTHORIZATION_AUTHORITY_PRESTATE_MISMATCH', 'opening ledger epoch does not bind the authorized transaction pre-state');
-        }
-        if (ledger.entries.length !== 0 || opening.run_id !== authorization.run_id || opening.request_id !== authorization.request_id ||
-            account.account_identity_sha256 !== binding.account_identity_sha256 || Date.parse(authorization.issued_at) < Date.parse(opening.approved_at) ||
-            Date.parse(authorization.expires_at) > Date.parse(opening.expires_at)) {
-            fail('STAGE_D_FORWARD_BINDING_MISMATCH', 'forward authorization, opening account, single request or approval window do not match');
-        }
-        assertControlledAuthorizationWindow({ issuedAt: authorization.issued_at, expiresAt: authorization.expires_at, now });
-        return { reported_used: account.used, reported_remaining: account.remaining };
+        return validateFirstForwardWindow(evidence, ledger, authorization, now);
     } finally {
         closeDirectoryDescriptor(trust);
     }
+}
+
+function validateFirstForwardWindow({ opening, account }, ledger, authorization, now) {
+    if (opening.segment.head !== authorization.authority_pre_head || opening.segment.state_hash !== authorization.authority_pre_state_hash) {
+        fail('AUTHORIZATION_AUTHORITY_PRESTATE_MISMATCH', 'opening ledger epoch does not bind the authorized transaction pre-state');
+    }
+    if (ledger.entries.length !== 0 || opening.run_id !== authorization.run_id || opening.request_id !== authorization.request_id ||
+        account.account_identity_sha256 !== authorization.forward_accounting.account_identity_sha256 ||
+        Date.parse(authorization.issued_at) < Date.parse(opening.approved_at) ||
+        Date.parse(authorization.expires_at) > Date.parse(opening.expires_at)) {
+        fail('STAGE_D_FORWARD_BINDING_MISMATCH', 'forward authorization, opening account, single request or approval window do not match');
+    }
+    assertControlledAuthorizationWindow({ issuedAt: authorization.issued_at, expiresAt: authorization.expires_at, now });
+    return { reported_used: account.used, reported_remaining: account.remaining };
 }
 
 function activateForwardDeployment({ runtime, token, runLockTrustRoot, consumedAt }) {
@@ -3342,7 +3469,7 @@ function activateForwardDeployment({ runtime, token, runLockTrustRoot, consumedA
     // The append-only deployment fence cannot be recreated by restoring either ledger.
     // Publish it before consuming the authorization; a partial write blocks both lanes.
     writeExclusiveImmutable(scopedPath(token.trust_directory_fd, FORWARD_DEPLOYMENT_FENCE), {
-        schema_version: 'footballprediction-stage-d-forward-activation/v1',
+        schema_version: FORWARD_ACTIVATION_SCHEMA_VERSION,
         authorization_sha256: authorizationRecord.authorization_sha256,
         opening_sha256: binding.opening_sha256,
         checkpoint_sha256: binding.checkpoint_sha256,
@@ -3358,13 +3485,30 @@ function activateForwardDeployment({ runtime, token, runLockTrustRoot, consumedA
     return consumeStageDControlledAuthorization({ authorizationRecord, ledgerRoot: token.root, runLockTrustRoot, consumedAt });
 }
 
+function spendSamePeriodContinuation({ runtime, token, runLockTrustRoot, consumedAt }) {
+    const { authorizationRecord } = runtime;
+    const { authorization } = authorizationRecord;
+    // 部署互斥内已重读标记是否存在。独占创建仍负责最后的原子拒绝。
+    writeExclusiveImmutable(scopedPath(token.trust_directory_fd, CONTINUATION_FENCE), {
+        schema_version: 'footballprediction-stage-d-forward-continuation-spent/v1',
+        authorization_sha256: authorizationRecord.authorization_sha256,
+        activation_sha256: authorization.continuation.activation_sha256,
+        checkpoint_sha256: authorization.forward_accounting.checkpoint_sha256,
+        run_id: authorization.run_id,
+        request_id: authorization.request_id,
+        consumed_at: consumedAt,
+    }, 'Stage D second capture fence', { directoryFd: token.trust_directory_fd });
+    return consumeStageDControlledAuthorization({ authorizationRecord, ledgerRoot: token.root, runLockTrustRoot, consumedAt });
+}
+
 async function runWithControlledDeploymentLock({ ledgerRoot, runLockTrustRoot, authorizationRecord, startedAt }, run) {
     const trust = openTrustedRuntimeRoot(ledgerRoot, runLockTrustRoot, authorizationRecord.trust_identity);
     const lockPath = scopedPath(trust.fd, CONTROLLED_DEPLOYMENT_LOCK);
     try {
-        assertForwardDeploymentUnused(trust.fd);
+        if (!isContinuation(authorizationRecord.authorization)) assertForwardDeploymentUnused(trust.fd);
         assertDeploymentRecordAbsent(trust.fd, controlledAuthorizationMarkerName(authorizationRecord.authorization),
             'STAGE_D_AUTHORIZATION_REPLAY', 'controlled authorization has already been consumed');
+        if (isContinuation(authorizationRecord.authorization)) assertContinuationUnused(trust.fd);
         try {
             writeExclusiveImmutable(lockPath, {
                 schema_version: 'footballprediction-stage-d-controlled-deployment-lock/v1',
@@ -3455,7 +3599,7 @@ async function executeStageDControlledInitialization(options = {}) {
     const now = trustedClock();
     assertUtc(now, 'controlled authorization validation time');
     const authorizationRecord = readStageDControlledAuthorization({ authorizationArtifactPath, ledgerRoot, runLockTrustRoot });
-    const forward = authorizationRecord.authorization.schema_version === FORWARD_AUTHORIZATION_SCHEMA_VERSION;
+    const forward = isForwardAuthorization(authorizationRecord.authorization);
     if (forward && quotaAdjudicationPath !== undefined) fail('INVALID_AUTHORIZATION', 'do not mix forward accounting with a prior quota adjudication');
     if (process.env.NODE_ENV !== 'test' && Object.prototype.hasOwnProperty.call(options, 'fixtureUniverse')) fail('STAGE_D_INPUT_BINDING_FORBIDDEN', 'production fixture universe is constructed only from the bound RAW input');
     const quotaSource = readBoundQuotaConfiguration({ quotaConfigPath, expectedSha256: authorizationRecord.authorization.quota_config_sha256, immutable: forward });
@@ -3504,8 +3648,19 @@ async function executeStageDControlledInitialization(options = {}) {
         now,
     });
     const boundRecord = { ...authorizationRecord, ...validatedAuthorization };
-    if (forward) validateForwardRuntime({ authorizationRecord: boundRecord, ledgerRoot, runLockTrustRoot, quotaConfig: normalizedQuotaConfig, ledger, now });
-    if (!forward) {
+    if (isContinuation(boundRecord.authorization)) {
+        const trust = openTrustedRuntimeRoot(ledgerRoot, runLockTrustRoot, boundRecord.trust_identity);
+        try {
+            // 代理预检前先只读筛除旧代。进入部署和账本锁后必须用新读出的账本重验。
+            assertContinuationTerminalGeneration({
+                root: ledger.root, root_identity: ledger.root_identity, trust_directory_fd: trust.fd,
+            }, ledger);
+        } finally {
+            closeDirectoryDescriptor(trust);
+        }
+    } else if (forward) {
+        validateForwardRuntime({ authorizationRecord: boundRecord, ledgerRoot, runLockTrustRoot, quotaConfig: normalizedQuotaConfig, ledger, now });
+    } else {
         const trust = openTrustedRuntimeRoot(ledgerRoot, runLockTrustRoot, authorizationRecord.trust_identity);
         try {
             assertForwardDeploymentUnused(trust.fd);
@@ -3794,24 +3949,29 @@ async function executeStageDOneCycle({
             assertUtc(consumedAt, 'forward authorization consumption time');
             if (Date.parse(consumedAt) < Date.parse(budgetNow)) fail('STAGE_D_FORWARD_CLOCK_REVERSED', 'clock moved backwards before consumption');
             const freshLedger = readRequestLedger({ ledgerRoot, expectedRootIdentity: lockedLedgerRootIdentity });
-            latestBoundRunLockGeneration(token, freshLedger, ledgerRoot);
+            const continuing = isContinuation(forwardRuntime.authorizationRecord.authorization);
+            if (continuing) assertContinuationTerminalGeneration(token, freshLedger);
+            else latestBoundRunLockGeneration(token, freshLedger, ledgerRoot);
             readBoundQuotaConfiguration({ quotaConfigPath: forwardRuntime.quotaConfigPath, expectedSha256: quotaConfigSha256, immutable: true });
             const boundAuth = readRegularFileBytes(scopedPath(token.trust_directory_fd, path.basename(forwardRuntime.authorizationRecord.path)), 'Stage D controlled authorization');
             if (sha256Text(boundAuth.bytes) !== forwardRuntime.authorizationRecord.authorization_sha256) fail('INVALID_AUTHORIZATION', 'controlled authorization changed after initial validation');
+            const freshAuthority = openMarketEvidenceAuthoritySnapshot(authoritySnapshotOptions);
             forwardOpeningQuota = validateForwardRuntime({
                 authorizationRecord: forwardRuntime.authorizationRecord, ledgerRoot, runLockTrustRoot, quotaConfig,
                 ledger: freshLedger, now: consumedAt, existingTrustFd: token.trust_directory_fd, priorLock: forwardRuntime.priorLock,
+                evidencePersistence, authoritySnapshot: freshAuthority,
             });
             if (quotaConfig.max_requests_per_day !== null && forwardOpeningQuota.reported_used + 1 > quotaConfig.max_requests_per_day) {
                 fail('REQUEST_BUDGET_DENIED', 'opening usage does not prove room within the configured daily cap');
             }
             assertStageDAuthorityPreState({
-                authoritySnapshot: openMarketEvidenceAuthoritySnapshot(authoritySnapshotOptions), authorityRoot: pinnedAuthorityRoot,
+                authoritySnapshot: freshAuthority, authorityRoot: pinnedAuthorityRoot,
                 allocationArtifactPath: canonicalAllocationArtifactPath, expected: expectedAuthorityPreState,
             });
             assertDirectoryIdentity(canonicalAuthorityRoot, canonicalAuthorityRootIdentity, 'transaction authority root');
             try {
-                activateForwardDeployment({ runtime: forwardRuntime, token, runLockTrustRoot, consumedAt });
+                const spend = continuing ? spendSamePeriodContinuation : activateForwardDeployment;
+                spend({ runtime: forwardRuntime, token, runLockTrustRoot, consumedAt });
             } catch (error) {
                 deployment.markUnknown();
                 throw error;
@@ -3873,6 +4033,15 @@ async function executeStageDOneCycle({
                     assertDirectoryIdentity(ledgerRoot, token.root_identity, 'forward ledger root');
                     assertDirectoryIdentity(forwardRuntime.priorLock.root, forwardRuntime.priorLock.root_identity, 'prior ledger root');
                     assertDirectoryIdentity(runLockTrustRoot, token.trust_identity, 'forward deployment trust root');
+                    if (isContinuation(forwardRuntime.authorizationRecord.authorization)) {
+                        // 首次校验消费授权。发送前重新读取同一已授权父状态，并核对公开路径仍指向原目录。
+                        assertStageDAuthorityPreState({
+                            authoritySnapshot: openMarketEvidenceAuthoritySnapshot(authoritySnapshotOptions),
+                            authorityRoot: pinnedAuthorityRoot, allocationArtifactPath: canonicalAllocationArtifactPath,
+                            expected: expectedAuthorityPreState,
+                        });
+                        assertDirectoryIdentity(canonicalAuthorityRoot, canonicalAuthorityRootIdentity, 'transaction authority root');
+                    }
                     transmissionStartedAt = checkedAt;
                 } else if (deployment !== null) {
                     assertForwardDeploymentUnused(token.trust_directory_fd);
