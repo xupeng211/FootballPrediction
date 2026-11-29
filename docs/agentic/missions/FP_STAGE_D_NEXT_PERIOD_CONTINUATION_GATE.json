@@ -1,0 +1,26 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_NEXT_PERIOD_CONTINUATION_GATE",
+  "task_type": "workflow-governance",
+  "workflow_class": "CRITICAL",
+  "authorized_paths": [
+    "AGENTS.md",
+    "docs/AGENT_WORKFLOW.md",
+    "docs/agentic/missions/FP_STAGE_D_NEXT_PERIOD_CONTINUATION_GATE.json",
+    "scripts/ops/helpers/stage_d_quota_atomic_backflow.py",
+    "tests/unit/test_stage_d_same_period_continuation_gate.py"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": ["README.md", "Makefile", "package.json"],
+  "excluded_prefixes": [".github/", "src/", "config/", "data/", "database/", "deploy/"],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "下一账期接续仅以独立工单 ID 的固定路径匹配专用文档回流映射",
+    "领域文档须在准确 Git 修订原位更新可见正文",
+    "保留同账期接续、旧跨月映射、未知领域拒绝、混合发布禁令和正式双审要求"
+  ],
+  "forbidden_side_effects": [
+    "供应商调用、签发接续授权、启动调度或修改正式账本和赔率库",
+    "未另行批准的付费审核、发布或合并"
+  ]
+}

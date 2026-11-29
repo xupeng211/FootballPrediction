@@ -1,6 +1,6 @@
 """核对有独立固定路径的 Stage D 修复工单。
 
-覆盖额度裁决原子发布、历史消费凭证兼容、单次试采赔率投影、已保存响应补录和同账期接续。
+覆盖额度裁决原子发布、历史消费凭证兼容、单次试采赔率投影、已保存响应补录及账期接续。
 
 lifecycle: permanent
 """
@@ -66,6 +66,15 @@ _PROJECTION_DOCS = (
     "docs/CAPABILITY_INDEX.md",
     "docs/PROJECT_STATUS.md",
 )
+_CONTINUATION_PATHS = frozenset(
+    {
+        *_PROJECTION_DOCS,
+        _STAGE_D_OPERATIONS,
+        "src/infrastructure/market_evidence/stageDForwardAccounting.js",
+        "tests/unit/market_evidence/stage_d_controlled_initialization.test.js",
+        "tests/unit/market_evidence/stage_d_forward_accounting.test.js",
+    }
+)
 STAGE_D_BOUNDED_BACKFLOWS = (
     StageDBoundedBackflow(
         "FP_STAGE_D_QUOTA_ADJUDICATION_ATOMIC_PUBLISH",
@@ -113,15 +122,15 @@ STAGE_D_BOUNDED_BACKFLOWS = (
         "FP_STAGE_D_SAME_PERIOD_CONTINUATION",
         "Stage D same-period continuation",
         "nine",
-        frozenset(
-            {
-                *_PROJECTION_DOCS,
-                _STAGE_D_OPERATIONS,
-                "src/infrastructure/market_evidence/stageDForwardAccounting.js",
-                "tests/unit/market_evidence/stage_d_controlled_initialization.test.js",
-                "tests/unit/market_evidence/stage_d_forward_accounting.test.js",
-            }
-        ),
+        _CONTINUATION_PATHS,
+        _PROJECTION_DOCS,
+        ("capability", "milestone", "blocker"),
+    ),
+    StageDBoundedBackflow(
+        "FP_STAGE_D_NEXT_PERIOD_CONTINUATION",
+        "Stage D next-period continuation",
+        "nine",
+        _CONTINUATION_PATHS,
         _PROJECTION_DOCS,
         ("capability", "milestone", "blocker"),
     ),

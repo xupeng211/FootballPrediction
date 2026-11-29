@@ -337,6 +337,13 @@ Stage D 同账期接续使用独立的 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRI
 `FP_STAGE_D_SAME_PERIOD_CONTINUATION_GATE` 限自身合同与四条治理文件路径，
 实际续跑仍须另行验收和批准。
 
+Stage D 下一账期接续使用独立 `FP_STAGE_D_NEXT_PERIOD_CONTINUATION` CRITICAL
+业务工单。新增其同名范围合同，原位更新同样两份记账源码、两份专项测试、领域合同、
+能力索引、活动里程碑和项目状态。门禁按已验证的工单 ID 或新增的范围文件识别，
+核对当前准确 Git 修订的九条固定路径、同工单 PR 引用、四份领域回流的可见正文及影响声明。
+`FP_STAGE_D_NEXT_PERIOD_CONTINUATION_GATE` 仅负责登记这套发布范围，其合同限自身
+及四份治理文件。真实接续及调度沿用独立验收及 Owner 授权。
+
 FotMob 单条终场赛果仅映射 `FP_FOTMOB_FINAL_RESULT_ASOF_OFFLINE` 的
 CRITICAL 业务任务及机器规则列明的精确十一条路径。现有 scope 绑定负责核对任务和
 分类，路径集合由门禁固定。业务候选须在准确提交中原位更新 GD-A02 事实合同、模型时点
@@ -345,7 +352,7 @@ CRITICAL 业务任务及机器规则列明的精确十一条路径。现有 scop
 和只有标题或空白的替代。正文的业务正确性由独立审核核对。
 `make agent-preflight` 和 Production Gate 的 PR 入口使用同一宿主 Python 解析器，
 版本及 wheel 哈希由 `scripts/devops/fotmob_markdown_requirements.txt` 锁定。
-获批的 FotMob、Stage D 后续记账、历史消费凭证兼容、单次试采赔率投影、已保存响应补录及同账期接续
+获批的 FotMob、Stage D 后续记账、历史消费凭证兼容、单次试采赔率投影、已保存响应补录、同账期及下一账期接续
 映射进入 Git 正文比较时才用宿主
 `python3 -m pip` 安装到当前检出目录的
 `.venv/fotmob-markdown/`。离线环境可通过 `FP_FOTMOB_MARKDOWN_WHEELHOUSE`
