@@ -396,8 +396,8 @@ base SHA、reviewed full HEAD、完整 diff SHA-256、mission、开始/结束时
 result、finding summaries、Builder/reviewer context IDs、fresh/separate context、read-only isolation、
 clean-before/after、raw/final output hashes 和 receipt payload integrity hash。
 
-**Reviewer model provenance（v1.1）。** 当前审批 policy 是 `REVIEW_MODEL=gpt-5.6-terra`、
-`REVIEW_REASONING_EFFORT=medium`。两者必须出现在 canonical invocation 的 argv 中：`-m gpt-5.6-terra` 和
+**Reviewer model provenance（v1.1）。** 当前审批 policy 是 `REVIEW_MODEL=gpt-6.2-sol`、
+`REVIEW_REASONING_EFFORT=medium`。两者必须出现在 canonical invocation 的 argv 中：`-m gpt-6.2-sol` 和
 `-c model_reasoning_effort="medium"`。不允许依赖 user config default、account default、catalog priority、
 implicit CLI default 或 environment-selected default；`--ignore-user-config` 必须保持有效。builder 若无法从
 command 中解析出这两个 selector，runner 直接 fail-closed，不做任何 fallback。

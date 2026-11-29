@@ -40,7 +40,7 @@ REVIEW_CHALLENGE_VERSION = "codex-independent-review-challenge/v2"
 # historical evidence, but they classify as ``STALE_TOOLING`` and can never
 # satisfy a current exact-head approval; switching models again is a Controller
 # / Owner policy decision, not a runtime behaviour.
-REVIEW_MODEL_PINNED = "gpt-5.6-terra"
+REVIEW_MODEL_PINNED = "gpt-6.2-sol"
 REVIEW_REASONING_EFFORT_PINNED = "medium"
 REVIEW_MODEL_FLAG = "-m"
 REVIEW_EFFORT_CONFIG_KEY = "model_reasoning_effort"

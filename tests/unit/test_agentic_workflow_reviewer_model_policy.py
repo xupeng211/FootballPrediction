@@ -4,7 +4,7 @@ lifecycle: test-fixture
 
 The canonical reviewer model is a reviewed policy constant, never a runtime
 choice.  These tests cover the transition itself: evidence recorded under the
-retired ``gpt-6-astra`` pin stays genuine history but can never approve the
+previous ``gpt-5.6-terra`` pin stays genuine history but can never approve the
 current head, a receipt that merely *declares* the pinned model over a command
 that ran another one is tamper rather than drift, no argument or environment
 seam can replace the pin, and the receipt schema plus the finding-severity
@@ -85,11 +85,11 @@ def _pinned_command() -> list[str]:
 # invocation is unchanged, so a fixture transformed with it is byte-for-byte the
 # argv that policy actually executed, and its model_provenance is derived from
 # that argv exactly as it was when the receipt was first written.
-RETIRED_REVIEW_MODEL_PINNED = "gpt-6-astra"
+RETIRED_REVIEW_MODEL_PINNED = "gpt-5.6-terra"
 
 
 def _retired_policy_command(command: list[str]) -> list[str]:
-    """Rebuild the reviewer argv of the retired Astra-pinned policy."""
+    """Rebuild the reviewer argv of the previous Terra-pinned policy."""
 
     mutated = list(command)
     mutated[mutated.index("-m") + 1] = RETIRED_REVIEW_MODEL_PINNED
