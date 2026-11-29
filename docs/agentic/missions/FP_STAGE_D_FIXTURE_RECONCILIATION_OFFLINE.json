@@ -1,0 +1,30 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_FIXTURE_RECONCILIATION_OFFLINE",
+  "task_type": "source-code",
+  "workflow_class": "STRICT",
+  "authorized_paths": [
+    "docs/ACTIVE_MILESTONE.md",
+    "docs/CAPABILITY_INDEX.md",
+    "docs/PROJECT_STATUS.md",
+    "docs/agentic/missions/FP_STAGE_D_FIXTURE_RECONCILIATION_OFFLINE.json",
+    "scripts/ops/stage_d_fixture_reconciliation.js",
+    "src/infrastructure/fixture_universe/FixtureScheduleReconciliation.js",
+    "src/infrastructure/fixture_universe/FixtureUniverse.js",
+    "src/infrastructure/fixture_universe/identityRules.js",
+    "tests/unit/fixture_universe/fixture_schedule_reconciliation.test.js"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": ["AGENTS.md", "docs/AGENT_WORKFLOW.md", "Makefile", "README.md", "package.json"],
+  "excluded_prefixes": [".github/", "src/infrastructure/market_evidence/", "config/", "data/", "database/", "deploy/", "scripts/ops/helpers/"],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "保留既有比赛与球队编号、赛程原件、赛果导出和正式赔率裁决",
+    "只使用明确核对过的开球时间与限定队名别名，保留十五分钟容差和歧义隔离",
+    "当次核对时间与赔率接收时间分别记录，输出不构成身份裁决或发布授权"
+  ],
+  "forbidden_side_effects": [
+    "真实供应商请求、写入正式赛程或赔率库、重写历史回执及账本",
+    "未经单独批准的正式补录、发布、合并、训练或生产部署"
+  ]
+}

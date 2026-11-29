@@ -6,9 +6,9 @@
 // football world have distinct authorities.
 const crypto = require('node:crypto');
 const { extractNextData, extractFixtures, extractPageIdentity } = require('../fotmob/FotMobCandidateExporter');
-const { sha256Text, stableStringify, compareUtcTimestamps, isUtcTimestamp } = require('../market_evidence/contracts');
+const { sha256Text, stableStringify, isUtcTimestamp } = require('../market_evidence/contracts');
 const { createIdentityRegistry } = require('../market_evidence/identityRegistry');
-const { KICKOFF_TOLERANCE_SECONDS, normalizeIdentityText } = require('./identityRules');
+const { KICKOFF_TOLERANCE_SECONDS, normalizeIdentityText, matchOddsFixture } = require('./identityRules');
 const { issueAllocationAuthority, allocationAuthorityFor, bindAllocationEvents, allocationDescriptor, markResolvedDecision, bindRegistryDecisionLedger } = require('./VerifiedAllocationAuthority');
 
 const SCHEMA_VERSION = 'footballprediction-fixture-universe/v1';
@@ -21,7 +21,6 @@ const SEASON = '2026/2027';
 function opaque(prefix) { return `${prefix}_${crypto.randomUUID().replaceAll('-', '')}`; }
 const normalize = normalizeIdentityText;
 function semanticHash(value) { return sha256Text(stableStringify(value)); }
-function secondsBetween(a, b) { return Math.abs(Date.parse(a) - Date.parse(b)) / 1000; }
 function by(value, field) { return [...value].sort((a, b) => String(a[field]).localeCompare(String(b[field]))); }
 function decisionIdentityFields(row, allocationHash) {
     return {
@@ -190,24 +189,16 @@ function resolveOddsEvents({ oddsRawText, oddsRawSha256, universe, decidedAt, de
         if (!event || typeof event.id !== 'string' || !event.id || seenProviderIds.has(event.id)) throw new Error('duplicate or invalid provider event identity in identity batch');
         seenProviderIds.add(event.id);
         const base = { candidate_provider: 'the-odds-api', candidate_provider_event_id: event.id, ruleset_version: RULESET_VERSION, resolver_version: RESOLVER_VERSION, decided_at: decidedAt, raw_sha256: oddsRawSha256, evidence_refs: [snapshot.snapshot_id, event.id] };
-        let reason = null;
-        if (event.sport_key !== 'soccer_epl') reason = 'UNKNOWN_COMPETITION';
-        const home = teamByName.get(normalize(event.home_team)); const away = teamByName.get(normalize(event.away_team));
-        if (!reason && !home) reason = 'UNKNOWN_HOME_TEAM';
-        if (!reason && !away) reason = 'UNKNOWN_AWAY_TEAM';
-        const candidates = !reason ? fixtures.filter(f => f.canonical_home_team_id === home.canonical_team_id && f.canonical_away_team_id === away.canonical_team_id && f.canonical_competition_id === COMPETITION_ID && f.season === SEASON) : [];
-        if (!reason && candidates.length === 0) reason = 'NO_FIXTURE_CANDIDATE';
-        if (!reason && candidates.length > 1) reason = 'MULTIPLE_FIXTURE_CANDIDATES';
-        if (!reason && !isUtcTimestamp(event.commence_time)) reason = 'INVALID_KICKOFF_UTC';
-        const candidate = candidates[0]; const delta = candidate && !reason ? secondsBetween(candidate.scheduled_kickoff_utc, event.commence_time) : null;
-        if (!reason && delta > KICKOFF_TOLERANCE_SECONDS) reason = 'KICKOFF_CONFLICT';
+        const { reason, home, away, candidate, candidateCount, delta } = matchOddsFixture(
+            event, teamByName, fixtures, COMPETITION_ID, SEASON
+        );
         const prior = priorLatest.get(`the-odds-api\u0000${event.id}`) || null;
         if (reason) {
             if (prior?.decision === 'QUARANTINED' && prior.raw_sha256 === oddsRawSha256 && prior.quarantine_reason === reason) { decisions.push(markResolvedDecision({ ...prior }, allocationAuthorityFor(universe))); continue; }
             const predecessor = prior ? (prior.decision_id || prior.identity_decision_id) : null;
-            const decision = { ...base, canonical_event_id: null, decision: 'QUARANTINED', method: 'LEVEL_2_FAIL_CLOSED', competition_match: event.sport_key === 'soccer_epl', season_evidence_status: 'NOT_PROVIDED', season_resolution_method: 'FIXTURE_UNIVERSE_CONTEXT', home_team_match: Boolean(home), away_team_match: Boolean(away), kickoff_delta_seconds: delta, candidate_count: candidates.length, quarantine_reason: reason, supersedes_decision_id: predecessor };
+            const decision = { ...base, canonical_event_id: null, decision: 'QUARANTINED', method: 'LEVEL_2_FAIL_CLOSED', competition_match: event.sport_key === 'soccer_epl', season_evidence_status: 'NOT_PROVIDED', season_resolution_method: 'FIXTURE_UNIVERSE_CONTEXT', home_team_match: Boolean(home), away_team_match: Boolean(away), kickoff_delta_seconds: delta, candidate_count: candidateCount, quarantine_reason: reason, supersedes_decision_id: predecessor };
             decision.identity_decision_id = computeIdentityDecisionId(decision, allocationDescriptor(allocationAuthorityFor(universe)).allocationSnapshotSha256);
-            decisions.push(markResolvedDecision(decision, allocationAuthorityFor(universe))); quarantines.push({ provider: 'the-odds-api', provider_event_id: event.id, reason_code: reason, candidate_count: candidates.length, evidence_refs: base.evidence_refs, ruleset_version: RULESET_VERSION, resolver_version: RESOLVER_VERSION, raw_sha256: oddsRawSha256, created_at: decidedAt });
+            decisions.push(markResolvedDecision(decision, allocationAuthorityFor(universe))); quarantines.push({ provider: 'the-odds-api', provider_event_id: event.id, reason_code: reason, candidate_count: candidateCount, evidence_refs: base.evidence_refs, ruleset_version: RULESET_VERSION, resolver_version: RESOLVER_VERSION, raw_sha256: oddsRawSha256, created_at: decidedAt });
         } else {
             if (prior?.decision === 'MATCHED' && prior.canonical_event_id !== candidate.canonical_event_id && !authorizedSupersessions.has(event.id)) throw new Error(`identity mapping conflict requires authorized supersession: ${event.id}`);
             if (prior?.decision === 'MATCHED' && prior.canonical_event_id === candidate.canonical_event_id) {
