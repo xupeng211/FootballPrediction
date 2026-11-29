@@ -1,6 +1,6 @@
 """核对有独立固定路径的 Stage D 修复工单。
 
-覆盖额度裁决原子发布、历史消费凭证兼容、单次试采赔率投影、已保存响应补录及账期接续。
+覆盖额度裁决原子发布、历史消费凭证兼容、单次试采赔率投影、已保存响应补录、逐场补漏及账期接续。
 
 lifecycle: permanent
 """
@@ -115,6 +115,32 @@ STAGE_D_BOUNDED_BACKFLOWS = (
             {
                 "scripts/ops/stage_d_capture_backfill.js",
                 "tests/unit/market_evidence/stage_d_capture_backfill.test.js",
+            }
+        ),
+    ),
+    StageDBoundedBackflow(
+        "FP_STAGE_D_CAPTURE_SUPPLEMENT",
+        "Stage D retained capture supplement",
+        "fifteen",
+        frozenset(
+            {
+                *_PROJECTION_DOCS,
+                "README.md",
+                "scripts/ops/stage_d_capture_backfill.js",
+                "src/infrastructure/fixture_universe/FixtureUniverse.js",
+                "src/infrastructure/market_evidence/authorityReader.js",
+                "src/infrastructure/market_evidence/prospectiveBatch.js",
+                "src/infrastructure/market_evidence/theOddsApiAdapter.js",
+                "src/infrastructure/market_evidence/transactionContract.js",
+                "tests/unit/market_evidence/stage_d_capture_backfill.test.js",
+            }
+        ),
+        (*_PROJECTION_DOCS, "README.md"),
+        ("capability", "milestone", "blocker", "entrypoint"),
+        frozenset(
+            {
+                "src/infrastructure/market_evidence/stageDCaptureSupplement.js",
+                "src/infrastructure/market_evidence/stageDCaptureSupplementContract.js",
             }
         ),
     ),

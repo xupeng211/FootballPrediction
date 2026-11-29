@@ -73,7 +73,7 @@ FotMob 单条终场赛果只为 `FP_FOTMOB_FINAL_RESULT_ASOF_OFFLINE` 的 CRITIC
 业务任务映射精确十一条路径。按准确 Git 修订核对 GD-A02 事实合同、模型时点合同和能力
 索引的原位可见更新，并在 Documentation Impact 如实声明合同与能力均已变更。
 本地预检和远端 PR 门禁共用专用锁定 Markdown 解析器，只在获批的 FotMob 和 Stage D
-后续记账、历史消费凭证兼容、单次试采赔率投影、已保存响应补录、同账期接续或下一账期接续工单比较文档时初始化。
+后续记账、历史消费凭证兼容、单次试采赔率投影、已保存响应补录、逐场补漏、同账期接续或下一账期接续工单比较文档时初始化。
 范围合同须经现有门禁验证。删除、改名、空壳替代、混入其他路径均拒绝；正文语义仍由
 正式独立审核判断。
 Stage D 后续记账离线核验只为 `FP_STAGE_D_FORWARD_ACCOUNTING_OFFLINE` 的
@@ -105,6 +105,12 @@ Stage D 领域合同、能力索引、活动里程碑及项目状态须在准确
 Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核对准确 Git 修订与五份
 文档的可见正文。登记该映射的独立治理工单为 `FP_STAGE_D_CAPTURE_BACKFILL_GATE`，
 其范围合同仅授权五条治理文件路径。正式补录须经原有 Owner 授权。
+已保存响应逐场补漏仅匹配 `FP_STAGE_D_CAPTURE_SUPPLEMENT` CRITICAL 业务工单。
+门禁固定十五条普通文件路径，新增两个补漏模块及同名范围合同，原位修改既有补录入口、
+五个共享业务模块、一份专项测试及 README、Stage D 领域合同、能力索引、活动里程碑和
+项目状态。准确 Git 修订须包含五份文档的可见正文更新，PR 须声明实际影响。
+登记该映射的 `FP_STAGE_D_CAPTURE_SUPPLEMENT_GATE` 是独立治理工单，其范围限自身
+合同及四份治理文件。生产补录须经独立验收和 Owner 授权。
 同账期接续只为独立 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRITICAL 业务工单
 识别固定九条普通文件路径。新增同名范围合同，原位更新两份记账源码、两份专项测试、
 Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核对准确 Git 修订的四份
