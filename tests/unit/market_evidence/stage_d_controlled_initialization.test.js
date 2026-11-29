@@ -1514,15 +1514,15 @@ test('v4 blocks unbound receipt, unpublished first capture, drift, exhausted quo
         ['prefix removed while restoring old generation', {}, ({ ctx }) => {
             const entries = path.join(ctx.ledgerRoot, 'entries');
             for (const name of fs.readdirSync(entries)) fs.unlinkSync(path.join(entries, name));
-        }, /lost entries|history no longer contains/],
+        }, /lost entries|history no longer contains/, true],
         ['only the genesis generation is anchored', {}, ({ ctx }) => {
             fs.unlinkSync(path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, ledgerBinding(ctx.ledgerRoot).entries)));
-        }, /lacks its exact durable anchor/],
+        }, /lacks its exact durable anchor/, true],
         ['entire generation anchor chain is absent', {}, ({ ctx }) => {
             for (const count of [0, ledgerBinding(ctx.ledgerRoot).entries]) {
                 fs.unlinkSync(path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, count)));
             }
-        }, /lacks its exact durable anchor/],
+        }, /lacks its exact durable anchor/, true],
         ['stale checkpoint bytes', {}, ({ ctx }) =>
             overwriteReadOnlyFile(path.join(ctx.trustRoot, 'continuation-checkpoint.json'), '{}'), /摘要不符/],
         ['corrupt activation', {}, ({ ctx }) =>
@@ -1530,7 +1530,7 @@ test('v4 blocks unbound receipt, unpublished first capture, drift, exhausted quo
         ['changed consumption original', {}, ({ ctx, marker }) =>
             overwriteReadOnlyFile(path.join(ctx.trustRoot, marker), '{}\n'), /consumption marker is malformed/],
     ];
-    for (const [label, options, perturb, expected] of cases) {
+    for (const [label, options, perturb, expected, rejectsBeforeProxy] of cases) {
         await t.test(label, async tt => {
             const fixture = await prepareContinuation(tt, options);
             const { ctx } = fixture;
@@ -1538,10 +1538,52 @@ test('v4 blocks unbound receipt, unpublished first capture, drift, exhausted quo
             const components = continuationComponents(ctx);
             await assert.rejects(runContinuation(ctx, components), expected);
             assert.equal(components.transport.call_count, 0);
+            if (rejectsBeforeProxy) assert.equal(components.proxyPreflight.call_count, 0);
             assert.equal(fs.existsSync(path.join(ctx.trustRoot, CONTINUATION_FENCE)), false);
             assert.equal(ledgerBinding(ctx.ledgerRoot).consumed, label.startsWith('prefix removed') ? 0 : 1);
         });
     }
+});
+
+test('v4 rechecks the terminal generation after the initial preflight', async t => {
+    const { ctx } = await prepareContinuation(t);
+    const components = continuationComponents(ctx);
+    const anchor = path.join(ctx.trustRoot, runLockGenerationFile(ctx.ledgerRoot, ledgerBinding(ctx.ledgerRoot).entries));
+    let removed = false;
+    await assert.rejects(runContinuation(ctx, components, () => {
+        if (!removed && fs.existsSync(path.join(ctx.ledgerRoot, RUN_LOCK_FILE))) {
+            fs.unlinkSync(anchor);
+            removed = true;
+        }
+        return CONTINUATION_NOW;
+    }), { code: 'STAGE_D_CONTINUATION_GENERATION_UNSEALED' });
+    assert.equal(removed, true);
+    assert.equal(components.proxyPreflight.call_count, 1);
+    assert.equal(components.transport.call_count, 0);
+    assert.equal(fs.existsSync(path.join(ctx.trustRoot, CONTINUATION_FENCE)), false);
+    assert.equal(ledgerBinding(ctx.ledgerRoot).consumed, 1);
+});
+
+test('v4 rejects an identical replacement authority directory before sending', async t => {
+    const { ctx } = await prepareContinuation(t);
+    const components = continuationComponents(ctx);
+    const replacement = `${ctx.authorityRoot}.replacement`;
+    fs.cpSync(ctx.authorityRoot, replacement, { recursive: true });
+    let replaced = false;
+    await assert.rejects(runContinuation(ctx, components, () => {
+        const ledger = readRequestLedger({ ledgerRoot: ctx.ledgerRoot });
+        if (!replaced && ledger.entries.length === 4) {
+            fs.renameSync(ctx.authorityRoot, `${ctx.authorityRoot}.original`);
+            fs.renameSync(replacement, ctx.authorityRoot);
+            replaced = true;
+        }
+        return CONTINUATION_NOW;
+    }), { code: 'DIRECTORY_IDENTITY_CHANGED' });
+    assert.equal(replaced, true);
+    assert.equal(components.transport.call_count, 0);
+    const second = readRequestLedger({ ledgerRoot: ctx.ledgerRoot }).requests.find(row => row.request_id === 'continuation-request');
+    assert.equal(second.terminal_state, 'CANCELLED_BEFORE_TRANSMISSION');
+    assert.equal(second.transmitted_at, null);
 });
 
 test('v4 same-deployment contenders and a failure at the second transmission cannot dispatch again', async t => {

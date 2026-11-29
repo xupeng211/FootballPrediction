@@ -1296,6 +1296,13 @@ function latestBoundRunLockGeneration(token, ledger, ledgerRoot) {
     return latest;
 }
 
+function assertContinuationTerminalGeneration(context, ledger) {
+    const latest = latestBoundRunLockGeneration(context, ledger, ledger.root);
+    if (latest?.entry_count !== ledger.entries.length || latest.last_entry_hash !== ledger.last_entry_hash) {
+        fail('STAGE_D_CONTINUATION_GENERATION_UNSEALED', 'the first terminal ledger generation lacks its exact durable anchor');
+    }
+}
+
 function bindStageDRunLockGeneration(token, { ledgerRoot = token?.root, expectedLedgerIdentity = null } = {}) {
     if (!activeLockTokens.has(token)) fail('INVALID_LOCK_TOKEN', 'an active Stage D run lock token is required');
     if (typeof ledgerRoot !== 'string' || !ledgerRoot.trim()) fail('LEDGER_GENERATION_CHANGED', 'request ledger root is required');
@@ -3481,6 +3488,7 @@ function activateForwardDeployment({ runtime, token, runLockTrustRoot, consumedA
 function spendSamePeriodContinuation({ runtime, token, runLockTrustRoot, consumedAt }) {
     const { authorizationRecord } = runtime;
     const { authorization } = authorizationRecord;
+    // 部署互斥内已重读标记是否存在。独占创建仍负责最后的原子拒绝。
     writeExclusiveImmutable(scopedPath(token.trust_directory_fd, CONTINUATION_FENCE), {
         schema_version: 'footballprediction-stage-d-forward-continuation-spent/v1',
         authorization_sha256: authorizationRecord.authorization_sha256,
@@ -3640,10 +3648,19 @@ async function executeStageDControlledInitialization(options = {}) {
         now,
     });
     const boundRecord = { ...authorizationRecord, ...validatedAuthorization };
-    if (forward && !isContinuation(boundRecord.authorization)) {
+    if (isContinuation(boundRecord.authorization)) {
+        const trust = openTrustedRuntimeRoot(ledgerRoot, runLockTrustRoot, boundRecord.trust_identity);
+        try {
+            // 代理预检前先只读筛除旧代。进入部署和账本锁后必须用新读出的账本重验。
+            assertContinuationTerminalGeneration({
+                root: ledger.root, root_identity: ledger.root_identity, trust_directory_fd: trust.fd,
+            }, ledger);
+        } finally {
+            closeDirectoryDescriptor(trust);
+        }
+    } else if (forward) {
         validateForwardRuntime({ authorizationRecord: boundRecord, ledgerRoot, runLockTrustRoot, quotaConfig: normalizedQuotaConfig, ledger, now });
-    }
-    if (!forward) {
+    } else {
         const trust = openTrustedRuntimeRoot(ledgerRoot, runLockTrustRoot, authorizationRecord.trust_identity);
         try {
             assertForwardDeploymentUnused(trust.fd);
@@ -3932,12 +3949,9 @@ async function executeStageDOneCycle({
             assertUtc(consumedAt, 'forward authorization consumption time');
             if (Date.parse(consumedAt) < Date.parse(budgetNow)) fail('STAGE_D_FORWARD_CLOCK_REVERSED', 'clock moved backwards before consumption');
             const freshLedger = readRequestLedger({ ledgerRoot, expectedRootIdentity: lockedLedgerRootIdentity });
-            const lastGeneration = latestBoundRunLockGeneration(token, freshLedger, ledgerRoot);
             const continuing = isContinuation(forwardRuntime.authorizationRecord.authorization);
-            if (continuing && (lastGeneration?.entry_count !== freshLedger.entries.length ||
-                lastGeneration.last_entry_hash !== freshLedger.last_entry_hash)) {
-                fail('STAGE_D_CONTINUATION_GENERATION_UNSEALED', 'the first terminal ledger generation lacks its exact durable anchor');
-            }
+            if (continuing) assertContinuationTerminalGeneration(token, freshLedger);
+            else latestBoundRunLockGeneration(token, freshLedger, ledgerRoot);
             readBoundQuotaConfiguration({ quotaConfigPath: forwardRuntime.quotaConfigPath, expectedSha256: quotaConfigSha256, immutable: true });
             const boundAuth = readRegularFileBytes(scopedPath(token.trust_directory_fd, path.basename(forwardRuntime.authorizationRecord.path)), 'Stage D controlled authorization');
             if (sha256Text(boundAuth.bytes) !== forwardRuntime.authorizationRecord.authorization_sha256) fail('INVALID_AUTHORIZATION', 'controlled authorization changed after initial validation');
@@ -4020,11 +4034,13 @@ async function executeStageDOneCycle({
                     assertDirectoryIdentity(forwardRuntime.priorLock.root, forwardRuntime.priorLock.root_identity, 'prior ledger root');
                     assertDirectoryIdentity(runLockTrustRoot, token.trust_identity, 'forward deployment trust root');
                     if (isContinuation(forwardRuntime.authorizationRecord.authorization)) {
+                        // 首次校验消费授权。发送前重新读取同一已授权父状态，并核对公开路径仍指向原目录。
                         assertStageDAuthorityPreState({
                             authoritySnapshot: openMarketEvidenceAuthoritySnapshot(authoritySnapshotOptions),
                             authorityRoot: pinnedAuthorityRoot, allocationArtifactPath: canonicalAllocationArtifactPath,
                             expected: expectedAuthorityPreState,
                         });
+                        assertDirectoryIdentity(canonicalAuthorityRoot, canonicalAuthorityRootIdentity, 'transaction authority root');
                     }
                     transmissionStartedAt = checkedAt;
                 } else if (deployment !== null) {
