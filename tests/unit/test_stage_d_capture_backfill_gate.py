@@ -97,7 +97,9 @@ _SUPPLEMENT_DOCS = {
     "docs/CAPABILITY_INDEX.md",
     "docs/PROJECT_STATUS.md",
 }
+_SUPPLEMENT_PUBLISHER = "src/infrastructure/market_evidence/atomicPublisher.js"
 _SUPPLEMENT_EXISTING = _SUPPLEMENT_DOCS | {
+    _SUPPLEMENT_PUBLISHER,
     _CLI,
     "src/infrastructure/fixture_universe/FixtureUniverse.js",
     "src/infrastructure/market_evidence/authorityReader.js",
@@ -125,6 +127,8 @@ def _commit_supplement(tmp_path, scope, variant):
     paths = _SUPPLEMENT_PATHS.copy()
     if variant == "missing-module":
         paths.remove(_SUPPLEMENT_MODULE)
+    if variant == "missing-publisher":
+        paths.remove(_SUPPLEMENT_PUBLISHER)
     if variant == "extra-governance":
         paths.add("AGENTS.md")
     for file_path in paths:
@@ -144,8 +148,9 @@ def _commit_supplement(tmp_path, scope, variant):
     ("variant", "expected"),
     [
         ("valid", None),
-        ("extra-governance", "exact fifteen mission paths"),
-        ("missing-module", "exact fifteen mission paths"),
+        ("extra-governance", "exact sixteen mission paths"),
+        ("missing-module", "exact sixteen mission paths"),
+        ("missing-publisher", "exact sixteen mission paths"),
         ("modified-new-module", "in-place edits and the specified new files"),
         ("nonregular-module", "regular tracked files"),
         ("comment-only", "changed visible document body: docs/PROJECT_STATUS.md"),
