@@ -1,0 +1,38 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_CAPTURE_SUPPLEMENT_AS_OF_SCOPE_GATE",
+  "task_type": "workflow-governance",
+  "workflow_class": "CRITICAL",
+  "authorized_paths": [
+    "AGENTS.md",
+    "docs/AGENT_WORKFLOW.md",
+    "docs/agentic/missions/FP_STAGE_D_CAPTURE_SUPPLEMENT_AS_OF_SCOPE_GATE.json",
+    "scripts/ops/helpers/stage_d_quota_atomic_backflow.py",
+    "tests/unit/test_stage_d_capture_backfill_gate.py"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": [
+    "README.md",
+    "Makefile",
+    "package.json"
+  ],
+  "excluded_prefixes": [
+    ".github/",
+    "src/",
+    "config/",
+    "data/",
+    "database/",
+    "deploy/",
+    "docs/data/"
+  ],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "逐场补漏只接受原十六条业务路径加 asOfView.js，并核对五份文档回流",
+    "按准确 Git 基线及 HEAD 核对新增文件、原位修改与文件类型",
+    "保持既有整批补录、账期接续、未知领域拒绝、混合发布禁令及正式双审"
+  ],
+  "forbidden_side_effects": [
+    "真实采集、调度、正式赛程、赔率库或账本写入",
+    "未单独批准的付费审核、发布或合并"
+  ]
+}
