@@ -58,8 +58,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # 进程管理
     htop \
     procps \
-    # Stage D 文件权限回归
-    acl \
     # ============================================================
     # V172-L2-04: 浏览器环境补全（Turnstile 绕过）
     # ============================================================
@@ -236,8 +234,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
 # -----------------------------------------------------------------------------
 # 阶段 8: Tini init 系统 (V175 僵尸进程治理)
 # -----------------------------------------------------------------------------
-# 安装 tini 作为 PID 1，自动回收孤儿进程
-RUN apt-get update && apt-get install -y --no-install-recommends tini && \
+# 安装 tini 回收孤儿进程，acl 提供 Stage D 权限回归使用的 getfacl
+RUN apt-get update && apt-get install -y --no-install-recommends tini acl && \
     rm -rf /var/lib/apt/lists/*
 
 # tini 作为 entrypoint，确保僵尸进程被正确回收
