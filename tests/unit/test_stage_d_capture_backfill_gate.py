@@ -98,7 +98,9 @@ _SUPPLEMENT_DOCS = {
     "docs/PROJECT_STATUS.md",
 }
 _SUPPLEMENT_PUBLISHER = "src/infrastructure/market_evidence/atomicPublisher.js"
+_SUPPLEMENT_AS_OF_VIEW = "src/infrastructure/market_evidence/asOfView.js"
 _SUPPLEMENT_EXISTING = _SUPPLEMENT_DOCS | {
+    _SUPPLEMENT_AS_OF_VIEW,
     _SUPPLEMENT_PUBLISHER,
     _CLI,
     "src/infrastructure/fixture_universe/FixtureUniverse.js",
@@ -119,18 +121,24 @@ _SUPPLEMENT_PATHS = _SUPPLEMENT_EXISTING | _SUPPLEMENT_NEW
 
 def _commit_supplement(tmp_path, scope, variant):
     _git(tmp_path, "init", "-q")
-    for file_path in _SUPPLEMENT_EXISTING:
+    existing = _SUPPLEMENT_EXISTING - {"new-as-of-view": {_SUPPLEMENT_AS_OF_VIEW}}.get(
+        variant, set()
+    )
+    for file_path in existing:
         _write(tmp_path, file_path, "已保存响应的原有补录规则。\n")
     if variant == "modified-new-module":
         _write(tmp_path, _SUPPLEMENT_MODULE, "// 该模块在基线中已存在。\n")
     base = _commit(tmp_path, "Supplement base")
-    paths = _SUPPLEMENT_PATHS.copy()
-    if variant == "missing-module":
-        paths.remove(_SUPPLEMENT_MODULE)
-    if variant == "missing-publisher":
-        paths.remove(_SUPPLEMENT_PUBLISHER)
-    if variant == "extra-governance":
-        paths.add("AGENTS.md")
+    removed = {
+        "missing-module": {_SUPPLEMENT_MODULE},
+        "missing-publisher": {_SUPPLEMENT_PUBLISHER},
+        "legacy-path-set": {_SUPPLEMENT_AS_OF_VIEW},
+    }.get(variant, set())
+    added = {
+        "extra-governance": {"AGENTS.md"},
+        "extra-business-path": {"src/infrastructure/market_evidence/transactionStore.js"},
+    }.get(variant, set())
+    paths = (_SUPPLEMENT_PATHS - removed) | added
     for file_path in paths:
         if variant == "nonregular-module" and file_path == _SUPPLEMENT_MODULE:
             (tmp_path / file_path).symlink_to("authorityReader.js")
@@ -148,9 +156,13 @@ def _commit_supplement(tmp_path, scope, variant):
     ("variant", "expected"),
     [
         ("valid", None),
-        ("extra-governance", "exact sixteen mission paths"),
-        ("missing-module", "exact sixteen mission paths"),
-        ("missing-publisher", "exact sixteen mission paths"),
+        ("extra-governance", "exact seventeen mission paths"),
+        ("extra-business-path", "exact seventeen mission paths"),
+        ("missing-module", "exact seventeen mission paths"),
+        ("missing-publisher", "exact seventeen mission paths"),
+        ("legacy-path-set", "exact seventeen mission paths"),
+        ("legacy-scope", "validated CRITICAL seventeen-file scope"),
+        ("new-as-of-view", "in-place edits and the specified new files"),
         ("modified-new-module", "in-place edits and the specified new files"),
         ("nonregular-module", "regular tracked files"),
         ("comment-only", "changed visible document body: docs/PROJECT_STATUS.md"),
@@ -165,7 +177,13 @@ def test_supplement_requires_its_own_scope_and_committed_backflow(
     scope = replace(
         _SCOPE,
         mission_id=_SUPPLEMENT_MISSION,
-        authorized_paths=tuple(sorted(_SUPPLEMENT_PATHS)),
+        authorized_paths=tuple(
+            sorted(
+                _SUPPLEMENT_PATHS - {_SUPPLEMENT_AS_OF_VIEW}
+                if variant in {"legacy-path-set", "legacy-scope"}
+                else _SUPPLEMENT_PATHS
+            )
+        ),
     )
     monkeypatch.setattr(git_change_helpers, "ROOT_HELPER", tmp_path)
     base, head, paths = _commit_supplement(tmp_path, scope, variant)
