@@ -5,12 +5,11 @@
   "workflow_class": "STRICT",
   "authorized_paths": [
     ".devcontainer/Dockerfile",
-    "docs/agentic/missions/FP_STAGE_D_CI_ACL.json",
-    "docs/data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md"
+    "docs/agentic/missions/FP_STAGE_D_CI_ACL.json"
   ],
   "authorized_prefixes": [],
   "excluded_paths": ["AGENTS.md", "Dockerfile", "Makefile", "README.md", "docker-compose.dev.yml"],
-  "excluded_prefixes": [".github/", "config/", "data/", "database/", "deploy/", "scripts/", "src/", "tests/"],
+  "excluded_prefixes": [".github/", "config/", "data/", "database/", "deploy/", "docs/data/", "scripts/", "src/", "tests/"],
   "excluded_tokens": [],
   "protected_invariants": [
     "开发和 CI 共用镜像仅新增 Debian acl 包",

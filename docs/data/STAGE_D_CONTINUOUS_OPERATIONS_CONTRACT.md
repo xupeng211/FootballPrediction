@@ -1185,12 +1185,12 @@ privileged read is content evidence only: it can never satisfy the runtime-acces
 transaction-head, authority-state-hash, observation-count or cold-load proofs,
 which the `TARGET_RUNTIME_IDENTITY` must produce for itself.
 
-The development and CI image includes the `acl` package so Stage D tests can
-observe extended ACLs with `getfacl` on temporary test directories. If the
-probe is unavailable, evidence capture records `ACL_PROBE_UNAVAILABLE` and
-the planner blocks `REMOVE_EXTENDED_ACL` (`ACL_ROLLBACK_EVIDENCE_MISSING`).
-Phase B still requires evidence from the governed host under the target
-runtime identity and its existing Owner approval.
+The evidence capture must run where extended ACLs are observable. `getfacl` is
+part of the `acl` package and is absent from the dev container, so a run inside
+it records `ACL_PROBE_UNAVAILABLE` and the planner refuses any
+`REMOVE_EXTENDED_ACL` operation (`ACL_ROLLBACK_EVIDENCE_MISSING`) rather than
+deleting named entries it cannot restore. Phase B is therefore a host procedure
+by construction, not a container one.
 
 **Mutation.** Only the operations the planner emitted for the enumerated
 allow-list, each applied per object after re-opening it with `O_NOFOLLOW` and
