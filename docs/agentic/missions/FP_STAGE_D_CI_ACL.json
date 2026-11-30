@@ -1,0 +1,22 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_CI_ACL",
+  "task_type": "docker-deploy",
+  "workflow_class": "STRICT",
+  "authorized_paths": [
+    ".devcontainer/Dockerfile",
+    "docs/agentic/missions/FP_STAGE_D_CI_ACL.json"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": ["AGENTS.md", "Dockerfile", "Makefile", "README.md", "docker-compose.dev.yml"],
+  "excluded_prefixes": [".github/", "config/", "data/", "database/", "deploy/", "docs/data/", "scripts/", "src/", "tests/"],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "开发和 CI 共用镜像仅新增 Debian acl 包",
+    "Stage D 的 ACL 探针、生产权限、回归断言与发布门禁沿用现行规则"
+  ],
+  "forbidden_side_effects": [
+    "真实采集、调度、正式库或账本写入、生产权限修改",
+    "未单独批准的付费审核、推送、建 PR 或合并"
+  ]
+}
