@@ -121,10 +121,11 @@ STAGE_D_BOUNDED_BACKFLOWS = (
     StageDBoundedBackflow(
         "FP_STAGE_D_CAPTURE_SUPPLEMENT",
         "Stage D retained capture supplement",
-        "seventeen",
+        "nineteen",
         frozenset(
             {
                 *_PROJECTION_DOCS,
+                _STAGE_D_OPERATIONS,
                 "README.md",
                 "scripts/ops/stage_d_capture_backfill.js",
                 "src/infrastructure/fixture_universe/FixtureUniverse.js",
@@ -135,6 +136,7 @@ STAGE_D_BOUNDED_BACKFLOWS = (
                 "src/infrastructure/market_evidence/theOddsApiAdapter.js",
                 "src/infrastructure/market_evidence/transactionContract.js",
                 "tests/unit/market_evidence/stage_d_capture_backfill.test.js",
+                "tests/unit/market_evidence/stage_d_operations.test.js",
             }
         ),
         (*_PROJECTION_DOCS, "README.md"),
