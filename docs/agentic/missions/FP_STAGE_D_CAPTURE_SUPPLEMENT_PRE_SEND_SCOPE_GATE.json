@@ -1,0 +1,39 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_CAPTURE_SUPPLEMENT_PRE_SEND_SCOPE_GATE",
+  "task_type": "workflow-governance",
+  "workflow_class": "CRITICAL",
+  "authorized_paths": [
+    "AGENTS.md",
+    "docs/AGENT_WORKFLOW.md",
+    "docs/agentic/missions/FP_STAGE_D_CAPTURE_SUPPLEMENT_PRE_SEND_SCOPE_GATE.json",
+    "scripts/ops/helpers/stage_d_quota_atomic_backflow.py",
+    "tests/unit/test_stage_d_capture_backfill_gate.py"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": [
+    "README.md",
+    "Makefile",
+    "package.json",
+    "tests/unit/market_evidence/stage_d_operations.test.js"
+  ],
+  "excluded_prefixes": [
+    ".github/",
+    "src/",
+    "config/",
+    "data/",
+    "database/",
+    "deploy/",
+    "docs/data/"
+  ],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "逐场补漏的发布映射恰好是原十七条路径加既有 stageDOperations.js 和 stage_d_operations.test.js",
+    "核对准确 Git 基线和 HEAD 的普通文件、新增与原位修改，以及五份文档的可见正文更新",
+    "保持整批补录、账期接续、未知领域拒绝、混合发布禁令及正式双审"
+  ],
+  "forbidden_side_effects": [
+    "真实采集、调度、正式赛程、赔率库或账本写入",
+    "未单独批准的临时库验证、付费审核、发布或合并"
+  ]
+}

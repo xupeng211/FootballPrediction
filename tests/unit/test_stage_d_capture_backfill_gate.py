@@ -99,9 +99,13 @@ _SUPPLEMENT_DOCS = {
 }
 _SUPPLEMENT_PUBLISHER = "src/infrastructure/market_evidence/atomicPublisher.js"
 _SUPPLEMENT_AS_OF_VIEW = "src/infrastructure/market_evidence/asOfView.js"
+_SUPPLEMENT_PRE_SEND = "src/infrastructure/market_evidence/stageDOperations.js"
+_SUPPLEMENT_PRE_SEND_TEST = "tests/unit/market_evidence/stage_d_operations.test.js"
+_SUPPLEMENT_PRE_SEND_PATHS = {_SUPPLEMENT_PRE_SEND, _SUPPLEMENT_PRE_SEND_TEST}
 _SUPPLEMENT_EXISTING = _SUPPLEMENT_DOCS | {
     _SUPPLEMENT_AS_OF_VIEW,
     _SUPPLEMENT_PUBLISHER,
+    *_SUPPLEMENT_PRE_SEND_PATHS,
     _CLI,
     "src/infrastructure/fixture_universe/FixtureUniverse.js",
     "src/infrastructure/market_evidence/authorityReader.js",
@@ -121,9 +125,10 @@ _SUPPLEMENT_PATHS = _SUPPLEMENT_EXISTING | _SUPPLEMENT_NEW
 
 def _commit_supplement(tmp_path, scope, variant):
     _git(tmp_path, "init", "-q")
-    existing = _SUPPLEMENT_EXISTING - {"new-as-of-view": {_SUPPLEMENT_AS_OF_VIEW}}.get(
-        variant, set()
-    )
+    existing = _SUPPLEMENT_EXISTING - {
+        "new-as-of-view": {_SUPPLEMENT_AS_OF_VIEW},
+        "new-pre-send-test": {_SUPPLEMENT_PRE_SEND_TEST},
+    }.get(variant, set())
     for file_path in existing:
         _write(tmp_path, file_path, "已保存响应的原有补录规则。\n")
     if variant == "modified-new-module":
@@ -132,7 +137,10 @@ def _commit_supplement(tmp_path, scope, variant):
     removed = {
         "missing-module": {_SUPPLEMENT_MODULE},
         "missing-publisher": {_SUPPLEMENT_PUBLISHER},
-        "legacy-path-set": {_SUPPLEMENT_AS_OF_VIEW},
+        "missing-as-of-view": {_SUPPLEMENT_AS_OF_VIEW},
+        "missing-pre-send": {_SUPPLEMENT_PRE_SEND},
+        "missing-pre-send-test": {_SUPPLEMENT_PRE_SEND_TEST},
+        "legacy-path-set": _SUPPLEMENT_PRE_SEND_PATHS,
     }.get(variant, set())
     added = {
         "extra-governance": {"AGENTS.md"},
@@ -156,13 +164,17 @@ def _commit_supplement(tmp_path, scope, variant):
     ("variant", "expected"),
     [
         ("valid", None),
-        ("extra-governance", "exact seventeen mission paths"),
-        ("extra-business-path", "exact seventeen mission paths"),
-        ("missing-module", "exact seventeen mission paths"),
-        ("missing-publisher", "exact seventeen mission paths"),
-        ("legacy-path-set", "exact seventeen mission paths"),
-        ("legacy-scope", "validated CRITICAL seventeen-file scope"),
+        ("extra-governance", "exact nineteen mission paths"),
+        ("extra-business-path", "exact nineteen mission paths"),
+        ("missing-module", "exact nineteen mission paths"),
+        ("missing-publisher", "exact nineteen mission paths"),
+        ("missing-as-of-view", "exact nineteen mission paths"),
+        ("missing-pre-send", "exact nineteen mission paths"),
+        ("missing-pre-send-test", "exact nineteen mission paths"),
+        ("legacy-path-set", "exact nineteen mission paths"),
+        ("legacy-scope", "validated CRITICAL nineteen-file scope"),
         ("new-as-of-view", "in-place edits and the specified new files"),
+        ("new-pre-send-test", "in-place edits and the specified new files"),
         ("modified-new-module", "in-place edits and the specified new files"),
         ("nonregular-module", "regular tracked files"),
         ("comment-only", "changed visible document body: docs/PROJECT_STATUS.md"),
@@ -179,7 +191,7 @@ def test_supplement_requires_its_own_scope_and_committed_backflow(
         mission_id=_SUPPLEMENT_MISSION,
         authorized_paths=tuple(
             sorted(
-                _SUPPLEMENT_PATHS - {_SUPPLEMENT_AS_OF_VIEW}
+                _SUPPLEMENT_PATHS - _SUPPLEMENT_PRE_SEND_PATHS
                 if variant in {"legacy-path-set", "legacy-scope"}
                 else _SUPPLEMENT_PATHS
             )
