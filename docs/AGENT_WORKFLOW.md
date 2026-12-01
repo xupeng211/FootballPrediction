@@ -328,23 +328,26 @@ Documentation Impact 确认新入口、领域合同、能力、里程碑和当�
 其自身合同与四个治理文件。补录业务工单及实际写入分别验收和批准。
 
 Stage D 已保存响应逐场补漏使用 `FP_STAGE_D_CAPTURE_SUPPLEMENT`，分类为
-`source-code`、`CRITICAL`。登记的十九条路径包括同名范围合同、两个新增补漏模块，
-以及原位修改的补录入口、八个共享业务模块、两份业务测试和五份权威文档。
+`source-code`、`CRITICAL`。登记的三十一条路径由原十九条路径及十二条撤回登记与备份恢复
+路径组成。后者新增撤回清单模块、独立登记模块、登记入口和登记专项测试，原位修改异机备份
+与恢复入口、共享快照写入与恢复实现、三份备份测试和备份领域合同。
 `atomicPublisher.js` 用于待审核业务代码在原子写入前复核批准期限。
 `asOfView.js` 用于待审核业务代码核验单项赔率、胜平负和时间线查询的补漏快照。
 `stageDOperations.js` 和 `stage_d_operations.test.js` 用于在供应商请求前检查撤回留档的
 发布就绪状态，并验证留档故障时未发出请求。实际写入时仍须在写锁内复核留档状态。
 门禁仅按已验证的工单 ID 或变更中的专用范围文件触发，核对普通文件、增改状态、
-同工单 PR 引用及准确共同 Git 基线与 HEAD。README、Stage D 领域合同、能力索引、
+同工单 PR 引用及准确共同 Git 基线与 HEAD。README、两份 Stage D 领域合同、能力索引、
 活动里程碑和项目状态均须有可见正文更新。Documentation Impact 须确认领域合同、
-能力、里程碑、入口、当前阻断和五份权威文档的回流。
+能力、里程碑、入口、当前阻断和六份权威文档的回流。
 初始登记工单为 `FP_STAGE_D_CAPTURE_SUPPLEMENT_GATE`。扩展发布范围使用独立的
 `FP_STAGE_D_CAPTURE_SUPPLEMENT_SCOPE_EXTENSION` 工单，分类为 `workflow-governance`、
 `CRITICAL`，其同名范围合同仅授权五条治理文件路径。登记查询入口使用独立
 `FP_STAGE_D_CAPTURE_SUPPLEMENT_AS_OF_SCOPE_GATE` 工单，分类仍为 `workflow-governance`、
 `CRITICAL`，其同名范围合同也仅授权五条治理文件路径。采集入口和专项测试的登记使用独立的
 `FP_STAGE_D_CAPTURE_SUPPLEMENT_PRE_SEND_SCOPE_GATE` 工单，分类及五条治理路径边界相同。
-真实请求及正式补录各自另经 Owner 批准。
+撤回登记与备份恢复的十二条业务路径由独立治理工单
+`FP_STAGE_D_CAPTURE_SUPPLEMENT_RECOVERY_SCOPE_GATE` 登记，分类和五条治理路径边界相同。
+真实请求、正式补录、异机登记部署、真实备份及恢复激活各自另经 Owner 批准。
 
 Stage D 同账期接续使用独立的 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRITICAL
 业务工单。范围为 `source-code`，须新增同名工单合同，原位更新 `stageDOperations.js`、
