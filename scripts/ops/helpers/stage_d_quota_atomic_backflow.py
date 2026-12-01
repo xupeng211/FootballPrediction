@@ -66,6 +66,11 @@ _PROJECTION_DOCS = (
     "docs/CAPABILITY_INDEX.md",
     "docs/PROJECT_STATUS.md",
 )
+_SUPPLEMENT_DOCS = (
+    *_PROJECTION_DOCS,
+    "README.md",
+    "docs/data/STAGE_D_BLOCKER_3_BACKUP_TOOLING_CONTRACT.md",
+)
 _CONTINUATION_PATHS = frozenset(
     {
         *_PROJECTION_DOCS,
@@ -121,13 +126,19 @@ STAGE_D_BOUNDED_BACKFLOWS = (
     StageDBoundedBackflow(
         "FP_STAGE_D_CAPTURE_SUPPLEMENT",
         "Stage D retained capture supplement",
-        "nineteen",
+        "thirty-one",
         frozenset(
             {
-                *_PROJECTION_DOCS,
+                *_SUPPLEMENT_DOCS,
                 _STAGE_D_OPERATIONS,
-                "README.md",
                 "scripts/ops/stage_d_capture_backfill.js",
+                "scripts/ops/stage_d_r2_backup_live.js",
+                "scripts/ops/stage_d_r2_restore_live.js",
+                "src/infrastructure/market_evidence/backup/restoreExecutor.js",
+                "src/infrastructure/market_evidence/backup/snapshotWriter.js",
+                "tests/unit/market_evidence/backup/r2_full_generation_harness.test.js",
+                "tests/unit/market_evidence/backup/restore_executor.test.js",
+                "tests/unit/market_evidence/backup/snapshot_writer.test.js",
                 "src/infrastructure/fixture_universe/FixtureUniverse.js",
                 "src/infrastructure/market_evidence/asOfView.js",
                 "src/infrastructure/market_evidence/atomicPublisher.js",
@@ -139,12 +150,16 @@ STAGE_D_BOUNDED_BACKFLOWS = (
                 "tests/unit/market_evidence/stage_d_operations.test.js",
             }
         ),
-        (*_PROJECTION_DOCS, "README.md"),
+        _SUPPLEMENT_DOCS,
         ("capability", "milestone", "blocker", "entrypoint"),
         frozenset(
             {
                 "src/infrastructure/market_evidence/stageDCaptureSupplement.js",
                 "src/infrastructure/market_evidence/stageDCaptureSupplementContract.js",
+                "scripts/ops/stage_d_withdrawal_registry.js",
+                "src/infrastructure/market_evidence/stageDWithdrawalInventory.js",
+                "src/infrastructure/market_evidence/stageDWithdrawalRegistry.js",
+                "tests/unit/market_evidence/stage_d_withdrawal_registry.test.js",
             }
         ),
     ),

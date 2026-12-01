@@ -90,7 +90,9 @@ def test_backfill_gate_requires_new_entrypoint_and_existing_docs(
 
 _SUPPLEMENT_MISSION = "FP_STAGE_D_CAPTURE_SUPPLEMENT"
 _SUPPLEMENT_SCOPE_PATH = f"docs/agentic/missions/{_SUPPLEMENT_MISSION}.json"
+_SUPPLEMENT_BACKUP_DOC = "docs/data/STAGE_D_BLOCKER_3_BACKUP_TOOLING_CONTRACT.md"
 _SUPPLEMENT_DOCS = {
+    _SUPPLEMENT_BACKUP_DOC,
     "README.md",
     "docs/data/STAGE_D_CONTINUOUS_OPERATIONS_CONTRACT.md",
     "docs/ACTIVE_MILESTONE.md",
@@ -102,7 +104,26 @@ _SUPPLEMENT_AS_OF_VIEW = "src/infrastructure/market_evidence/asOfView.js"
 _SUPPLEMENT_PRE_SEND = "src/infrastructure/market_evidence/stageDOperations.js"
 _SUPPLEMENT_PRE_SEND_TEST = "tests/unit/market_evidence/stage_d_operations.test.js"
 _SUPPLEMENT_PRE_SEND_PATHS = {_SUPPLEMENT_PRE_SEND, _SUPPLEMENT_PRE_SEND_TEST}
-_SUPPLEMENT_EXISTING = _SUPPLEMENT_DOCS | {
+_RECOVERY_EXISTING = {
+    "scripts/ops/stage_d_r2_backup_live.js",
+    "scripts/ops/stage_d_r2_restore_live.js",
+    "src/infrastructure/market_evidence/backup/restoreExecutor.js",
+    "src/infrastructure/market_evidence/backup/snapshotWriter.js",
+    "tests/unit/market_evidence/backup/r2_full_generation_harness.test.js",
+    "tests/unit/market_evidence/backup/restore_executor.test.js",
+    "tests/unit/market_evidence/backup/snapshot_writer.test.js",
+}
+_RECOVERY_REGISTRY = "src/infrastructure/market_evidence/stageDWithdrawalRegistry.js"
+_RECOVERY_NEW = {
+    "scripts/ops/stage_d_withdrawal_registry.js",
+    "src/infrastructure/market_evidence/stageDWithdrawalInventory.js",
+    "tests/unit/market_evidence/stage_d_withdrawal_registry.test.js",
+    _RECOVERY_REGISTRY,
+}
+_RECOVERY_PATHS = _RECOVERY_EXISTING | _RECOVERY_NEW | {_SUPPLEMENT_BACKUP_DOC}
+_SUPPLEMENT_EXISTING = {
+    *_SUPPLEMENT_DOCS,
+    *_RECOVERY_EXISTING,
     _SUPPLEMENT_AS_OF_VIEW,
     _SUPPLEMENT_PUBLISHER,
     *_SUPPLEMENT_PRE_SEND_PATHS,
@@ -115,7 +136,7 @@ _SUPPLEMENT_EXISTING = _SUPPLEMENT_DOCS | {
     "tests/unit/market_evidence/stage_d_capture_backfill.test.js",
 }
 _SUPPLEMENT_MODULE = "src/infrastructure/market_evidence/stageDCaptureSupplement.js"
-_SUPPLEMENT_NEW = {
+_SUPPLEMENT_NEW = _RECOVERY_NEW | {
     _SUPPLEMENT_SCOPE_PATH,
     _SUPPLEMENT_MODULE,
     "src/infrastructure/market_evidence/stageDCaptureSupplementContract.js",
@@ -128,11 +149,14 @@ def _commit_supplement(tmp_path, scope, variant):
     existing = _SUPPLEMENT_EXISTING - {
         "new-as-of-view": {_SUPPLEMENT_AS_OF_VIEW},
         "new-pre-send-test": {_SUPPLEMENT_PRE_SEND_TEST},
+        "new-snapshot-writer": {"src/infrastructure/market_evidence/backup/snapshotWriter.js"},
     }.get(variant, set())
     for file_path in existing:
         _write(tmp_path, file_path, "已保存响应的原有补录规则。\n")
     if variant == "modified-new-module":
         _write(tmp_path, _SUPPLEMENT_MODULE, "// 该模块在基线中已存在。\n")
+    if variant == "modified-new-registry":
+        _write(tmp_path, _RECOVERY_REGISTRY, "// 该登记模块在基线中已存在。\n")
     base = _commit(tmp_path, "Supplement base")
     removed = {
         "missing-module": {_SUPPLEMENT_MODULE},
@@ -140,7 +164,9 @@ def _commit_supplement(tmp_path, scope, variant):
         "missing-as-of-view": {_SUPPLEMENT_AS_OF_VIEW},
         "missing-pre-send": {_SUPPLEMENT_PRE_SEND},
         "missing-pre-send-test": {_SUPPLEMENT_PRE_SEND_TEST},
-        "legacy-path-set": _SUPPLEMENT_PRE_SEND_PATHS,
+        "pre-send-path-set": _SUPPLEMENT_PRE_SEND_PATHS,
+        "legacy-path-set": _RECOVERY_PATHS,
+        **{f"missing-recovery:{path}": {path} for path in _RECOVERY_PATHS},
     }.get(variant, set())
     added = {
         "extra-governance": {"AGENTS.md"},
@@ -151,11 +177,16 @@ def _commit_supplement(tmp_path, scope, variant):
         if variant == "nonregular-module" and file_path == _SUPPLEMENT_MODULE:
             (tmp_path / file_path).symlink_to("authorityReader.js")
             continue
+        if variant == "nonregular-registry" and file_path == _RECOVERY_REGISTRY:
+            (tmp_path / file_path).symlink_to("authorityReader.js")
+            continue
         content = "已有发布记录可按缺失场次追加证据。\n"
         if file_path == _SUPPLEMENT_SCOPE_PATH:
             content = json.dumps(scope.to_dict())
         if variant == "comment-only" and file_path == "docs/PROJECT_STATUS.md":
             content = "已保存响应的原有补录规则。\n\n<!-- 记录补漏 -->\n"
+        if variant == "backup-contract-comment-only" and file_path == _SUPPLEMENT_BACKUP_DOC:
+            content = "已保存响应的原有补录规则。\n\n<!-- 记录恢复准入 -->\n"
         _write(tmp_path, file_path, content)
     return base, _commit(tmp_path, "Supplement candidate"), paths
 
@@ -164,18 +195,30 @@ def _commit_supplement(tmp_path, scope, variant):
     ("variant", "expected"),
     [
         ("valid", None),
-        ("extra-governance", "exact nineteen mission paths"),
-        ("extra-business-path", "exact nineteen mission paths"),
-        ("missing-module", "exact nineteen mission paths"),
-        ("missing-publisher", "exact nineteen mission paths"),
-        ("missing-as-of-view", "exact nineteen mission paths"),
-        ("missing-pre-send", "exact nineteen mission paths"),
-        ("missing-pre-send-test", "exact nineteen mission paths"),
-        ("legacy-path-set", "exact nineteen mission paths"),
-        ("legacy-scope", "validated CRITICAL nineteen-file scope"),
+        ("extra-governance", "exact thirty-one mission paths"),
+        ("extra-business-path", "exact thirty-one mission paths"),
+        ("missing-module", "exact thirty-one mission paths"),
+        ("missing-publisher", "exact thirty-one mission paths"),
+        ("missing-as-of-view", "exact thirty-one mission paths"),
+        ("missing-pre-send", "exact thirty-one mission paths"),
+        ("missing-pre-send-test", "exact thirty-one mission paths"),
+        ("pre-send-path-set", "exact thirty-one mission paths"),
+        ("legacy-path-set", "exact thirty-one mission paths"),
+        *(
+            (f"missing-recovery:{path}", "exact thirty-one mission paths")
+            for path in sorted(_RECOVERY_PATHS)
+        ),
+        ("legacy-scope", "validated CRITICAL thirty-one-file scope"),
         ("new-as-of-view", "in-place edits and the specified new files"),
         ("new-pre-send-test", "in-place edits and the specified new files"),
         ("modified-new-module", "in-place edits and the specified new files"),
+        ("new-snapshot-writer", "in-place edits and the specified new files"),
+        ("modified-new-registry", "in-place edits and the specified new files"),
+        ("nonregular-registry", "regular tracked files"),
+        (
+            "backup-contract-comment-only",
+            f"changed visible document body: {_SUPPLEMENT_BACKUP_DOC}",
+        ),
         ("nonregular-module", "regular tracked files"),
         ("comment-only", "changed visible document body: docs/PROJECT_STATUS.md"),
         ("other-mission", "retained capture backfill requires its exact eight mission paths"),
@@ -191,8 +234,8 @@ def test_supplement_requires_its_own_scope_and_committed_backflow(
         mission_id=_SUPPLEMENT_MISSION,
         authorized_paths=tuple(
             sorted(
-                _SUPPLEMENT_PATHS - _SUPPLEMENT_PRE_SEND_PATHS
-                if variant in {"legacy-path-set", "legacy-scope"}
+                _SUPPLEMENT_PATHS - _RECOVERY_PATHS
+                if variant == "legacy-scope"
                 else _SUPPLEMENT_PATHS
             )
         ),

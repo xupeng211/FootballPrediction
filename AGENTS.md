@@ -106,9 +106,10 @@ Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核
 文档的可见正文。登记该映射的独立治理工单为 `FP_STAGE_D_CAPTURE_BACKFILL_GATE`，
 其范围合同仅授权五条治理文件路径。正式补录须经原有 Owner 授权。
 已保存响应逐场补漏仅匹配 `FP_STAGE_D_CAPTURE_SUPPLEMENT` CRITICAL 业务工单。
-门禁固定十九条普通文件路径，新增两个补漏模块及同名范围合同，原位修改既有补录入口、
-八个共享业务模块、两份专项测试及 README、Stage D 领域合同、能力索引、活动里程碑和
-项目状态。准确 Git 修订须包含五份文档的可见正文更新，PR 须声明实际影响。
+门禁固定三十一条普通文件路径，含原十九条路径及撤回登记、异机备份恢复和测试的十二条路径。
+十二条中新增撤回清单模块、独立登记模块、登记入口和登记专项测试，原位修改异机备份及恢复
+入口、共享快照写入与恢复实现、三份备份专项测试和备份领域合同。准确 Git 修订须更新 README、
+两份 Stage D 领域合同、能力索引、活动里程碑和项目状态的可见正文。PR 须声明实际影响。
 初始登记由 `FP_STAGE_D_CAPTURE_SUPPLEMENT_GATE` 完成。独立治理工单
 `FP_STAGE_D_CAPTURE_SUPPLEMENT_SCOPE_EXTENSION` 在该映射中增加
 `atomicPublisher.js`，用于在交易发布点复核补漏批准期限。该治理工单只允许修改自身合同及
@@ -117,7 +118,8 @@ Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核
 独立治理工单 `FP_STAGE_D_CAPTURE_SUPPLEMENT_PRE_SEND_SCOPE_GATE` 只在该映射
 增加 `stageDOperations.js` 和 `stage_d_operations.test.js`，用于在供应商请求前核验补漏撤回
 留档是否阻断发布，并验证故障时无传输。治理变更限自身合同及四份治理文件。
-生产补录须经独立验收和 Owner 授权。
+独立治理工单 `FP_STAGE_D_CAPTURE_SUPPLEMENT_RECOVERY_SCOPE_GATE` 登记上述十二条路径，
+治理变更限自身合同及四份治理文件。正式补录、异机登记部署、真实备份及恢复激活须分别验收授权。
 同账期接续只为独立 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRITICAL 业务工单
 识别固定九条普通文件路径。新增同名范围合同，原位更新两份记账源码、两份专项测试、
 Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核对准确 Git 修订的四份
