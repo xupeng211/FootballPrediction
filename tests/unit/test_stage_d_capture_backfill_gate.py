@@ -104,6 +104,7 @@ _SUPPLEMENT_AS_OF_VIEW = "src/infrastructure/market_evidence/asOfView.js"
 _SUPPLEMENT_PRE_SEND = "src/infrastructure/market_evidence/stageDOperations.js"
 _SUPPLEMENT_PRE_SEND_TEST = "tests/unit/market_evidence/stage_d_operations.test.js"
 _SUPPLEMENT_PRE_SEND_PATHS = {_SUPPLEMENT_PRE_SEND, _SUPPLEMENT_PRE_SEND_TEST}
+_BACKUP_SOURCE = "src/infrastructure/market_evidence/backup/snapshotInputs.js"
 _RECOVERY_EXISTING = {
     "scripts/ops/stage_d_r2_backup_live.js",
     "scripts/ops/stage_d_r2_restore_live.js",
@@ -124,6 +125,7 @@ _RECOVERY_PATHS = _RECOVERY_EXISTING | _RECOVERY_NEW | {_SUPPLEMENT_BACKUP_DOC}
 _SUPPLEMENT_EXISTING = {
     *_SUPPLEMENT_DOCS,
     *_RECOVERY_EXISTING,
+    _BACKUP_SOURCE,
     _SUPPLEMENT_AS_OF_VIEW,
     _SUPPLEMENT_PUBLISHER,
     *_SUPPLEMENT_PRE_SEND_PATHS,
@@ -150,6 +152,7 @@ def _commit_supplement(tmp_path, scope, variant):
         "new-as-of-view": {_SUPPLEMENT_AS_OF_VIEW},
         "new-pre-send-test": {_SUPPLEMENT_PRE_SEND_TEST},
         "new-snapshot-writer": {"src/infrastructure/market_evidence/backup/snapshotWriter.js"},
+        "new-backup-source": {_BACKUP_SOURCE},
     }.get(variant, set())
     for file_path in existing:
         _write(tmp_path, file_path, "已保存响应的原有补录规则。\n")
@@ -164,6 +167,7 @@ def _commit_supplement(tmp_path, scope, variant):
         "missing-as-of-view": {_SUPPLEMENT_AS_OF_VIEW},
         "missing-pre-send": {_SUPPLEMENT_PRE_SEND},
         "missing-pre-send-test": {_SUPPLEMENT_PRE_SEND_TEST},
+        "missing-backup-source": {_BACKUP_SOURCE},
         "pre-send-path-set": _SUPPLEMENT_PRE_SEND_PATHS,
         "legacy-path-set": _RECOVERY_PATHS,
         **{f"missing-recovery:{path}": {path} for path in _RECOVERY_PATHS},
@@ -195,24 +199,26 @@ def _commit_supplement(tmp_path, scope, variant):
     ("variant", "expected"),
     [
         ("valid", None),
-        ("extra-governance", "exact thirty-one mission paths"),
-        ("extra-business-path", "exact thirty-one mission paths"),
-        ("missing-module", "exact thirty-one mission paths"),
-        ("missing-publisher", "exact thirty-one mission paths"),
-        ("missing-as-of-view", "exact thirty-one mission paths"),
-        ("missing-pre-send", "exact thirty-one mission paths"),
-        ("missing-pre-send-test", "exact thirty-one mission paths"),
-        ("pre-send-path-set", "exact thirty-one mission paths"),
-        ("legacy-path-set", "exact thirty-one mission paths"),
+        ("missing-backup-source", "exact thirty-two mission paths"),
+        ("extra-governance", "exact thirty-two mission paths"),
+        ("extra-business-path", "exact thirty-two mission paths"),
+        ("missing-module", "exact thirty-two mission paths"),
+        ("missing-publisher", "exact thirty-two mission paths"),
+        ("missing-as-of-view", "exact thirty-two mission paths"),
+        ("missing-pre-send", "exact thirty-two mission paths"),
+        ("missing-pre-send-test", "exact thirty-two mission paths"),
+        ("pre-send-path-set", "exact thirty-two mission paths"),
+        ("legacy-path-set", "exact thirty-two mission paths"),
         *(
-            (f"missing-recovery:{path}", "exact thirty-one mission paths")
+            (f"missing-recovery:{path}", "exact thirty-two mission paths")
             for path in sorted(_RECOVERY_PATHS)
         ),
-        ("legacy-scope", "validated CRITICAL thirty-one-file scope"),
+        ("legacy-scope", "validated CRITICAL thirty-two-file scope"),
         ("new-as-of-view", "in-place edits and the specified new files"),
         ("new-pre-send-test", "in-place edits and the specified new files"),
         ("modified-new-module", "in-place edits and the specified new files"),
         ("new-snapshot-writer", "in-place edits and the specified new files"),
+        ("new-backup-source", "in-place edits and the specified new files"),
         ("modified-new-registry", "in-place edits and the specified new files"),
         ("nonregular-registry", "regular tracked files"),
         (

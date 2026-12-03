@@ -126,7 +126,7 @@ STAGE_D_BOUNDED_BACKFLOWS = (
     StageDBoundedBackflow(
         "FP_STAGE_D_CAPTURE_SUPPLEMENT",
         "Stage D retained capture supplement",
-        "thirty-one",
+        "thirty-two",
         frozenset(
             {
                 *_SUPPLEMENT_DOCS,
@@ -135,6 +135,7 @@ STAGE_D_BOUNDED_BACKFLOWS = (
                 "scripts/ops/stage_d_r2_backup_live.js",
                 "scripts/ops/stage_d_r2_restore_live.js",
                 "src/infrastructure/market_evidence/backup/restoreExecutor.js",
+                "src/infrastructure/market_evidence/backup/snapshotInputs.js",
                 "src/infrastructure/market_evidence/backup/snapshotWriter.js",
                 "tests/unit/market_evidence/backup/r2_full_generation_harness.test.js",
                 "tests/unit/market_evidence/backup/restore_executor.test.js",
