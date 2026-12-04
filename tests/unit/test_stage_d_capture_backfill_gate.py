@@ -105,6 +105,11 @@ _SUPPLEMENT_PRE_SEND = "src/infrastructure/market_evidence/stageDOperations.js"
 _SUPPLEMENT_PRE_SEND_TEST = "tests/unit/market_evidence/stage_d_operations.test.js"
 _SUPPLEMENT_PRE_SEND_PATHS = {_SUPPLEMENT_PRE_SEND, _SUPPLEMENT_PRE_SEND_TEST}
 _BACKUP_SOURCE = "src/infrastructure/market_evidence/backup/snapshotInputs.js"
+_RESTORE_LIMIT_PATHS = {
+    "src/infrastructure/market_evidence/backup/localTransport.js",
+    "src/infrastructure/market_evidence/backup/r2Transport.js",
+    "src/infrastructure/market_evidence/backup/snapshotVerifier.js",
+}
 _CONTINUATION_TEST = "tests/unit/market_evidence/stage_d_controlled_initialization.test.js"
 _RECOVERY_EXISTING = {
     "scripts/ops/stage_d_r2_backup_live.js",
@@ -127,6 +132,7 @@ _SUPPLEMENT_EXISTING = {
     *_SUPPLEMENT_DOCS,
     *_RECOVERY_EXISTING,
     _BACKUP_SOURCE,
+    *_RESTORE_LIMIT_PATHS,
     _CONTINUATION_TEST,
     _SUPPLEMENT_AS_OF_VIEW,
     _SUPPLEMENT_PUBLISHER,
@@ -156,6 +162,7 @@ def _commit_supplement(tmp_path, scope, variant):
         "new-snapshot-writer": {"src/infrastructure/market_evidence/backup/snapshotWriter.js"},
         "new-backup-source": {_BACKUP_SOURCE},
         "new-continuation-test": {_CONTINUATION_TEST},
+        **{f"new-restore-limit:{file}": {file} for file in _RESTORE_LIMIT_PATHS},
     }.get(variant, set())
     for file_path in existing:
         _write(tmp_path, file_path, "已保存响应的原有补录规则。\n")
@@ -174,6 +181,7 @@ def _commit_supplement(tmp_path, scope, variant):
         "missing-continuation-test": {_CONTINUATION_TEST},
         "pre-send-path-set": _SUPPLEMENT_PRE_SEND_PATHS,
         "legacy-path-set": _RECOVERY_PATHS,
+        **{f"missing-restore-limit:{file}": {file} for file in _RESTORE_LIMIT_PATHS},
         **{f"missing-recovery:{path}": {path} for path in _RECOVERY_PATHS},
     }.get(variant, set())
     added = {
@@ -203,22 +211,30 @@ def _commit_supplement(tmp_path, scope, variant):
     ("variant", "expected"),
     [
         ("valid", None),
-        ("missing-backup-source", "exact thirty-three mission paths"),
-        ("missing-continuation-test", "exact thirty-three mission paths"),
-        ("extra-governance", "exact thirty-three mission paths"),
-        ("extra-business-path", "exact thirty-three mission paths"),
-        ("missing-module", "exact thirty-three mission paths"),
-        ("missing-publisher", "exact thirty-three mission paths"),
-        ("missing-as-of-view", "exact thirty-three mission paths"),
-        ("missing-pre-send", "exact thirty-three mission paths"),
-        ("missing-pre-send-test", "exact thirty-three mission paths"),
-        ("pre-send-path-set", "exact thirty-three mission paths"),
-        ("legacy-path-set", "exact thirty-three mission paths"),
+        ("missing-backup-source", "exact thirty-six mission paths"),
+        ("missing-continuation-test", "exact thirty-six mission paths"),
+        ("extra-governance", "exact thirty-six mission paths"),
+        ("extra-business-path", "exact thirty-six mission paths"),
+        ("missing-module", "exact thirty-six mission paths"),
+        ("missing-publisher", "exact thirty-six mission paths"),
+        ("missing-as-of-view", "exact thirty-six mission paths"),
+        ("missing-pre-send", "exact thirty-six mission paths"),
+        ("missing-pre-send-test", "exact thirty-six mission paths"),
+        ("pre-send-path-set", "exact thirty-six mission paths"),
+        ("legacy-path-set", "exact thirty-six mission paths"),
         *(
-            (f"missing-recovery:{path}", "exact thirty-three mission paths")
+            (f"missing-recovery:{path}", "exact thirty-six mission paths")
             for path in sorted(_RECOVERY_PATHS)
         ),
-        ("legacy-scope", "validated CRITICAL thirty-three-file scope"),
+        ("legacy-scope", "validated CRITICAL thirty-six-file scope"),
+        *(
+            (f"missing-restore-limit:{file}", "exact thirty-six mission paths")
+            for file in sorted(_RESTORE_LIMIT_PATHS)
+        ),
+        *(
+            (f"new-restore-limit:{file}", "in-place edits and the specified new files")
+            for file in sorted(_RESTORE_LIMIT_PATHS)
+        ),
         ("new-as-of-view", "in-place edits and the specified new files"),
         ("new-pre-send-test", "in-place edits and the specified new files"),
         ("modified-new-module", "in-place edits and the specified new files"),

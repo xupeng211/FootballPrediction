@@ -328,8 +328,9 @@ Documentation Impact 确认新入口、领域合同、能力、里程碑和当�
 其自身合同与四个治理文件。补录业务工单及实际写入分别验收和批准。
 
 Stage D 已保存响应逐场补漏使用 `FP_STAGE_D_CAPTURE_SUPPLEMENT`，分类为
-`source-code`、`CRITICAL`。登记的三十三条路径包括原十九条路径、十二条撤回登记与备份恢复
-路径、共享的 `snapshotInputs.js` 和受控采集专项测试 `stage_d_controlled_initialization.test.js`。十二条路径新增撤回清单模块、独立登记模块、登记入口和登记专项测试，原位修改异机备份
+`source-code`、`CRITICAL`。登记的三十六条路径包括原十九条路径、十二条撤回登记与备份恢复
+路径、共享的 `snapshotInputs.js`、受控采集专项测试 `stage_d_controlled_initialization.test.js`、
+快照验证器和两份快照传输实现。十二条路径新增撤回清单模块、独立登记模块、登记入口和登记专项测试，原位修改异机备份
 与恢复入口、共享快照写入与恢复实现、三份备份测试和备份领域合同。
 `atomicPublisher.js` 用于待审核业务代码在原子写入前复核批准期限。
 `asOfView.js` 用于待审核业务代码核验单项赔率、胜平负和时间线查询的补漏快照。
@@ -352,6 +353,9 @@ Stage D 已保存响应逐场补漏使用 `FP_STAGE_D_CAPTURE_SUPPLEMENT`，分�
 身份、账本来源和目标后，才允许读取该部署明确指定的备份输入。
 受控采集专项测试由 `FP_STAGE_D_CAPTURE_SUPPLEMENT_CONTINUATION_SCOPE_GATE` 登记，分类和
 五条治理路径边界相同。该测试用隔离备份、恢复和假传输核验接续，不改变正式采集授权。
+共享快照验证器和本地、R2 两份读取实现由 `FP_STAGE_D_CAPTURE_SUPPLEMENT_RESTORE_LIMIT_SCOPE_GATE`
+登记，分类和五条治理路径边界相同。待交付业务代码在读取撤回留档前核对清单的文件及累计大小，
+本地和 R2 读取都按清单大小执行实际字节上限，恢复写入时继续采用同一限制。
 真实请求、正式补录、异机登记部署、真实备份及恢复激活各自另经 Owner 批准。
 
 Stage D 同账期接续使用独立的 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRITICAL
