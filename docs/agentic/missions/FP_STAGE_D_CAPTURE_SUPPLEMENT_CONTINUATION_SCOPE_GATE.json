@@ -1,0 +1,41 @@
+{
+  "schema_version": "agentic-mission-scope/v1",
+  "mission_id": "FP_STAGE_D_CAPTURE_SUPPLEMENT_CONTINUATION_SCOPE_GATE",
+  "task_type": "workflow-governance",
+  "workflow_class": "CRITICAL",
+  "authorized_paths": [
+    "AGENTS.md",
+    "docs/AGENT_WORKFLOW.md",
+    "docs/agentic/missions/FP_STAGE_D_CAPTURE_SUPPLEMENT_CONTINUATION_SCOPE_GATE.json",
+    "scripts/ops/helpers/stage_d_quota_atomic_backflow.py",
+    "tests/unit/test_stage_d_capture_backfill_gate.py"
+  ],
+  "authorized_prefixes": [],
+  "excluded_paths": [
+    "README.md",
+    "Makefile",
+    "package.json"
+  ],
+  "excluded_prefixes": [
+    ".github/",
+    "src/",
+    "config/",
+    "data/",
+    "database/",
+    "deploy/",
+    "docs/data/"
+  ],
+  "excluded_tokens": [],
+  "protected_invariants": [
+    "逐场补漏发布范围仅增加既有受控采集专项测试 stage_d_controlled_initialization.test.js，业务实现单独验收",
+    "核对准确 Git 基线和 HEAD 的普通文件，业务发布范围为七条新增与二十六条原位修改",
+    "六份权威业务文档须在准确提交中可见变更，保持通用门禁和 CRITICAL 正式双审",
+    "发布登记与业务源码不得混合提交，范围登记自身不授予运行或生产授权",
+    "保持整批补录、账期接续、未知领域拒绝、混合发布禁令和正式双审"
+  ],
+  "forbidden_side_effects": [
+    "真实采集、调度、正式赛程、赔率库或账本写入",
+    "未单独批准的临时库验证、付费审核、发布或合并",
+    "正式异机登记部署、真实备份及恢复激活"
+  ]
+}

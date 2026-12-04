@@ -106,8 +106,8 @@ Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核
 文档的可见正文。登记该映射的独立治理工单为 `FP_STAGE_D_CAPTURE_BACKFILL_GATE`，
 其范围合同仅授权五条治理文件路径。正式补录须经原有 Owner 授权。
 已保存响应逐场补漏仅匹配 `FP_STAGE_D_CAPTURE_SUPPLEMENT` CRITICAL 业务工单。
-门禁固定三十二条普通文件路径，含原十九条路径、撤回登记与异机备份恢复的十二条路径，
-以及共享备份输入枚举 `snapshotInputs.js`。
+门禁固定三十三条普通文件路径，含原十九条路径、撤回登记与异机备份恢复的十二条路径，
+以及共享备份输入枚举 `snapshotInputs.js` 和受控采集专项测试 `stage_d_controlled_initialization.test.js`。
 十二条中新增撤回清单模块、独立登记模块、登记入口和登记专项测试，原位修改异机备份及恢复
 入口、共享快照写入与恢复实现、三份备份专项测试和备份领域合同。准确 Git 修订须更新 README、
 两份 Stage D 领域合同、能力索引、活动里程碑和项目状态的可见正文。PR 须声明实际影响。
@@ -122,6 +122,8 @@ Stage D 领域合同、能力索引、活动里程碑和项目状态。门禁核
 独立治理工单 `FP_STAGE_D_CAPTURE_SUPPLEMENT_RECOVERY_SCOPE_GATE` 登记上述十二条路径，
 治理变更限自身合同及四份治理文件。独立治理工单 `FP_STAGE_D_CAPTURE_SUPPLEMENT_BACKUP_SOURCE_SCOPE_GATE`
 在同一业务映射增加 `snapshotInputs.js`，治理变更限自身合同及四份治理文件。
+独立治理工单 `FP_STAGE_D_CAPTURE_SUPPLEMENT_CONTINUATION_SCOPE_GATE` 在同一映射增加既有的
+受控采集专项测试，用于验证恢复后同账期和跨账期接续。治理变更限自身合同及四份治理文件。
 正式补录、异机登记部署、真实备份及恢复激活须分别验收授权。
 同账期接续只为独立 `FP_STAGE_D_SAME_PERIOD_CONTINUATION` CRITICAL 业务工单
 识别固定九条普通文件路径。新增同名范围合同，原位更新两份记账源码、两份专项测试、
